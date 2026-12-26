@@ -6,18 +6,20 @@ import type { Database } from "@/db/create-db";
 import { publicPassports } from "@/db/schema";
 import { recordAuditEvent } from "@/modules/audit";
 import { sniffMimeType } from "@/modules/brand-work/rules";
-import { enqueueJob } from "@/modules/jobs";
 import type { DocumentStorageProvider } from "@/providers/document-storage/types";
 import type { FileScanProvider } from "@/providers/file-scan/types";
 
 import { PHOTO_MAX_BYTES, PHOTO_MIME_TYPES } from "./domain";
+import { changeContent } from "./draft-service";
 import { PassportError } from "./errors";
 import { ensurePassport } from "./settings-service";
 
 /**
  * The creator-uploaded passport photo (Stage 19): PNG or JPEG by magic bytes,
  * up to 3 MB, scanned before it's stored under an opaque `pp/<hex>` key. A
- * replaced or withdrawn photo's object is deleted by a job.
+ * replaced or withdrawn photo's object is deleted by a job. Follows the draft
+ * rules: a new photo on a live page waits for "Publish changes"; removing one
+ * applies at once.
  */
 export async function uploadPassportPhoto(
   deps: { db: Database; storage: DocumentStorageProvider; scanner: FileScanProvider; storageKey: string },
@@ -33,52 +35,39 @@ export async function uploadPassportPhoto(
   const passport = await ensurePassport(deps.db, input.userId);
   const key = `pp/${randomBytes(16).toString("hex")}`;
   await deps.storage.put({ key, bytes: input.bytes, contentType: sniffed });
-  await deps.db.transaction(async (tx) => {
+  return deps.db.transaction(async (tx) => {
     const [row] = await tx.select().from(publicPassports).where(eq(publicPassports.id, passport.id)).for("update");
-    await tx
-      .update(publicPassports)
-      .set({
-        photoKey: key,
-        photoMime: sniffed,
-        photoProvider: deps.storageKey,
-        photoScan: "clean",
-        cacheVersion: row!.cacheVersion + 1,
-      })
-      .where(eq(publicPassports.id, passport.id));
-    if (row?.photoKey)
-      await enqueueJob(tx, {
-        type: "public_passport_purge",
-        payload: { key: row.photoKey, provider: row.photoProvider ?? deps.storageKey },
-      });
+    // Live page: a new photo waits in the draft. Not live: saved straight away. The replaced object is purged.
+    const { outcome } = await changeContent(tx, row!, (c) => ({
+      ...c,
+      photo: { key, mime: sniffed, provider: deps.storageKey, scan: "clean" },
+    }));
     await recordAuditEvent(tx, {
       actorType: "user",
       actorId: input.userId,
       eventType: "public_passport.photo_uploaded",
       entityType: "public_passport",
       entityId: passport.id,
-      metadata: { size_kb: Math.ceil(input.bytes.byteLength / 1024) },
+      metadata: { size_kb: Math.ceil(input.bytes.byteLength / 1024), outcome },
     });
+    return outcome;
   });
 }
 
+/** Removing the photo shows less, so on a live page it applies at once (and in the draft). */
 export async function removePassportPhoto(db: Database, userId: string) {
   const passport = await ensurePassport(db, userId);
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const [row] = await tx.select().from(publicPassports).where(eq(publicPassports.id, passport.id)).for("update");
-    if (!row?.photoKey) return;
-    await tx
-      .update(publicPassports)
-      .set({
-        photoKey: null,
-        photoMime: null,
-        photoProvider: null,
-        photoScan: null,
-        cacheVersion: row.cacheVersion + 1,
-      })
-      .where(eq(publicPassports.id, row.id));
-    await enqueueJob(tx, {
-      type: "public_passport_purge",
-      payload: { key: row.photoKey, provider: row.photoProvider ?? "mock" },
+    const { outcome } = await changeContent(tx, row!, (c) => ({ ...c, photo: null }));
+    await recordAuditEvent(tx, {
+      actorType: "user",
+      actorId: userId,
+      eventType: "public_passport.photo_removed",
+      entityType: "public_passport",
+      entityId: passport.id,
+      metadata: { outcome },
     });
+    return outcome;
   });
 }

@@ -10,7 +10,9 @@ import {
   creatorSocialAccounts,
   featureSwitches,
   passportAccessCodes,
+  jobs,
   passportAccessLog,
+  publicPassportDrafts,
   publicPassports,
   users,
 } from "@/db/schema";
@@ -38,7 +40,7 @@ import {
 } from "@/modules/brand-orgs/review-service";
 import { CONSENT_KEYS, hasValidConsent } from "@/modules/consent";
 import { withdrawPurpose } from "@/modules/privacy";
-import { CODE_FAILURE_LIMIT } from "@/modules/public-passport/domain";
+import { CODE_FAILURE_LIMIT, normaliseFieldTiers } from "@/modules/public-passport/domain";
 import {
   codeUnlockValid,
   createAccessCode,
@@ -49,13 +51,23 @@ import {
 import { PassportError } from "@/modules/public-passport/errors";
 import { decideTakedown, reportPassport, takePassportOffline } from "@/modules/public-passport/moderation-service";
 import { clearLockedCache, passportViewFor, resolvePassportSlug } from "@/modules/public-passport/page-service";
+import { uploadPassportPhoto, removePassportPhoto } from "@/modules/public-passport/photo-service";
 import {
+  discardDraft,
   ensurePassport,
+  getSharingState,
+  publishDraft,
   publishPassport,
   setSlug,
   setUnlockAudience,
+  unpublishOwnPassport,
+  updateBio,
   updateFieldTiers,
+  updatePageContent,
+  updateToggles,
 } from "@/modules/public-passport/settings-service";
+import { MockDocumentStorageProvider } from "@/providers/document-storage/mock-document-storage-provider";
+import { MockFileScanProvider } from "@/providers/file-scan/mock-file-scan-provider";
 import { MockNotificationProvider } from "@/providers/notification/mock-notification-provider";
 import { MOCK_OTP_CODE } from "@/providers/notification/mock-notification-provider";
 
@@ -175,6 +187,128 @@ describe("publishing (Stage 19)", () => {
     expect(JSON.stringify(locked)).not.toContain(p.handle);
     const unlocked = await passportViewFor(db, fresh, "unlocked");
     expect(JSON.stringify(unlocked)).toContain(p.handle);
+  });
+});
+
+describe("sharing drafts (live page + one draft, no history)", () => {
+  const draftOf = async (passportId: string) =>
+    (await db.select().from(publicPassportDrafts).where(eq(publicPassportDrafts.passportId, passportId)))[0] ?? null;
+  const png = () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ++seq % 250, 1, 2, 3]);
+  const photoDeps = {
+    db,
+    storage: new MockDocumentStorageProvider(),
+    scanner: new MockFileScanProvider(),
+    storageKey: "mock",
+  };
+  const purgesFor = async (key: string) =>
+    (await db.select().from(jobs).where(eq(jobs.type, "public_passport_purge"))).filter((j) => j.payload.key === key)
+      .length;
+
+  it("showing more waits for Publish changes; hiding applies to the live page at once", async () => {
+    const p = await published();
+    const outcome = await updatePageContent(db, {
+      userId: p.userId,
+      tiers: { city: "public", handles: "unlocked" },
+    });
+    expect(outcome).toBe("live_and_draft");
+    const row = await ensurePassport(db, p.userId);
+    expect(row.fieldTiers).toMatchObject({ handles: "unlocked", city: "hidden" });
+    expect(row.cacheVersion).toBeGreaterThan(p.passport.cacheVersion);
+    expect((await draftOf(row.id))?.fieldTiers).toMatchObject({ handles: "unlocked", city: "public" });
+    clearLockedCache();
+    expect(JSON.stringify(await passportViewFor(db, row, "locked"))).not.toContain(p.handle);
+
+    const state = await getSharingState(db, p.userId);
+    expect(state.tiers.city).toBe("public"); // the editor shows the draft
+    expect(state.content.differences?.fields).toEqual(["city"]);
+
+    await publishDraft(db, { userId: p.userId });
+    const after = await ensurePassport(db, p.userId);
+    expect(after.fieldTiers).toMatchObject({ city: "public", handles: "unlocked" });
+    expect(after.cacheVersion).toBeGreaterThan(row.cacheVersion);
+    expect(await draftOf(row.id)).toBeNull();
+    await expect(publishDraft(db, { userId: p.userId })).rejects.toMatchObject({ code: "wrong_state" });
+  });
+
+  it("a draft that ends up matching the live page disappears; drafting alone never touches the cache", async () => {
+    const p = await published();
+    expect(await updateBio(db, { userId: p.userId, bio: "Travel stories from small towns." })).toBe("draft");
+    const row = await ensurePassport(db, p.userId);
+    expect(row.bio).toBeNull();
+    expect(row.cacheVersion).toBe(p.passport.cacheVersion);
+    expect(await updateBio(db, { userId: p.userId, bio: null })).toBe("unchanged");
+    expect(await draftOf(row.id)).toBeNull();
+
+    await updateBio(db, { userId: p.userId, bio: "Hello" });
+    await publishDraft(db, { userId: p.userId });
+    expect(await updateBio(db, { userId: p.userId, bio: null })).toBe("live");
+    expect((await ensurePassport(db, p.userId)).bio).toBeNull();
+    // Turning private totals ON waits; search indexing is not drafted.
+    expect(await updateToggles(db, { userId: p.userId, includePrivateInTotals: true, indexable: true })).toBe("draft");
+    const toggled = await ensurePassport(db, p.userId);
+    expect(toggled.includePrivateInTotals).toBe(false);
+    expect(toggled.indexable).toBe(true);
+  });
+
+  it("discard throws the draft away; going offline folds it in; offline edits save straight away", async () => {
+    const p = await published();
+    await updatePageContent(db, { userId: p.userId, tiers: { city: "public" } });
+    expect(await discardDraft(db, { userId: p.userId })).toBe(true);
+    expect(normaliseFieldTiers((await ensurePassport(db, p.userId)).fieldTiers).city).toBe("hidden");
+    expect(await discardDraft(db, { userId: p.userId })).toBe(false);
+
+    await updatePageContent(db, { userId: p.userId, tiers: { city: "public" } });
+    await unpublishOwnPassport(db, p.userId);
+    const offline = await ensurePassport(db, p.userId);
+    expect(offline.status).toBe("unpublished");
+    expect(offline.fieldTiers).toMatchObject({ city: "public" });
+    expect(await draftOf(offline.id)).toBeNull();
+
+    expect(await updatePageContent(db, { userId: p.userId, tiers: { city: "unlocked" } })).toBe("saved");
+    expect((await ensurePassport(db, p.userId)).fieldTiers).toMatchObject({ city: "unlocked" });
+    expect(await draftOf(offline.id)).toBeNull();
+    await expect(publishDraft(db, { userId: p.userId })).rejects.toMatchObject({ code: "wrong_state" });
+  });
+
+  it("a new photo waits in the draft; replaced and discarded photos are purged", async () => {
+    const p = await published();
+    expect(await uploadPassportPhoto(photoDeps, { userId: p.userId, bytes: png(), declaredType: "image/png" })).toBe(
+      "draft",
+    );
+    expect((await ensurePassport(db, p.userId)).photoKey).toBeNull();
+    await publishDraft(db, { userId: p.userId });
+    const first = (await ensurePassport(db, p.userId)).photoKey!;
+    expect(first).toMatch(/^pp\//);
+
+    expect(await uploadPassportPhoto(photoDeps, { userId: p.userId, bytes: png(), declaredType: "image/png" })).toBe(
+      "draft",
+    );
+    const draft = await draftOf(p.passport.id);
+    expect(draft?.photoChanged).toBe(true);
+    expect((await ensurePassport(db, p.userId)).photoKey).toBe(first);
+    await discardDraft(db, { userId: p.userId });
+    expect(await purgesFor(draft!.photoKey!)).toBe(1);
+    expect(await purgesFor(first)).toBe(0);
+
+    expect(await removePassportPhoto(db, p.userId)).toBe("live");
+    expect((await ensurePassport(db, p.userId)).photoKey).toBeNull();
+    expect(await purgesFor(first)).toBe(1);
+  });
+
+  it("withdrawing public_passport erases a pending draft with the rest of the page content", async () => {
+    const p = await published();
+    await uploadPassportPhoto(photoDeps, { userId: p.userId, bytes: png(), declaredType: "image/png" });
+    await publishDraft(db, { userId: p.userId });
+    await updatePageContent(db, { userId: p.userId, bio: "Not live yet", tiers: { city: "public" } });
+    await uploadPassportPhoto(photoDeps, { userId: p.userId, bytes: png(), declaredType: "image/png" });
+    const draft = await draftOf(p.passport.id);
+    expect(draft?.bio).toBe("Not live yet");
+    await withdrawPurpose({ db }, { userId: p.userId, key: CONSENT_KEYS.publicPassport, source: "settings" });
+    const row = await ensurePassport(db, p.userId);
+    expect(await draftOf(row.id)).toBeNull();
+    expect(row.bio).toBeNull();
+    expect(row.photoKey).toBeNull();
+    expect(await purgesFor(draft!.photoKey!)).toBe(1);
   });
 });
 

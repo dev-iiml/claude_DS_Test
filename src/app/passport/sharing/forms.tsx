@@ -8,6 +8,7 @@ import {
   ConsentText,
   FieldError,
   FormField,
+  FormFooter,
   FormMessage,
   RadioRow,
   SegmentedControl,
@@ -29,7 +30,7 @@ import {
 import { composePreview, type PublicPassportView } from "@/modules/public-passport/view";
 
 import { PassportRender } from "../../p/_components/passport-render";
-import { audienceAction, bioAction, changeSlugAction, fieldsAction, optionsAction, publishAction } from "./actions";
+import { audienceAction, changeSlugAction, contentAction, indexingAction, publishAction } from "./actions";
 
 type Definition = { id: string; title: string; purpose: string; body: string; version: number };
 
@@ -104,9 +105,11 @@ export function PublishForm({ suggestedSlug, definition }: { suggestedSlug: stri
           error={state.fieldErrors?.agree}
         />
       ) : null}
-      <div>
-        <SubmitButton pendingLabel="Publishing…">Publish my Passport</SubmitButton>
-      </div>
+      <FormFooter>
+        <SubmitButton size="lg" pendingLabel="Publishing…">
+          Publish my Passport
+        </SubmitButton>
+      </FormFooter>
     </form>
   );
 }
@@ -116,136 +119,215 @@ export function SlugForm({ slug }: { slug: string }) {
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
       <SlugInput state={state} defaultValue={slug} />
-      <div>
-        <SubmitButton variant="secondary" pendingLabel="Saving…">
+      <FormFooter>
+        <SubmitButton size="lg" pendingLabel="Saving…">
           Change link
         </SubmitButton>
-      </div>
+      </FormFooter>
     </form>
   );
 }
 
-export function BioForm({ bio }: { bio: string | null }) {
-  const [state, action] = useActionState(bioAction, initialFormState);
-  return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
-      <FormField
-        id="bio"
-        label="Short bio"
-        description={`Up to ${BIO_MAX} characters. Leave out phone numbers, email addresses and ID numbers.`}
-        errors={state.status === "error" ? [state.message ?? ""] : undefined}
-      >
-        {(a11y) => (
-          <textarea
-            {...a11y}
-            name="bio"
-            rows={3}
-            maxLength={BIO_MAX}
-            defaultValue={bio ?? ""}
-            className={cn(fieldClasses, "h-auto py-3")}
-          />
-        )}
-      </FormField>
-      <div>
-        <SubmitButton variant="secondary">Save bio</SubmitButton>
-      </div>
-    </form>
-  );
-}
-
-/**
- * Who sees each field, with a live preview of what a stranger and an
- * unlocker would see. The preview is recomposed in the browser from views the
- * server already built (bands only) — the same result as the public page.
- */
-export function FieldsForm({
-  tiers: saved,
+/** Public view / Unlocked view of a page, recomposed in the browser from a view the server built (bands only). */
+function PreviewFrame({
   open,
-  hasPhoto,
+  tiers,
+  as,
+  photoSrc,
 }: {
-  tiers: FieldTiers;
   open: PublicPassportView;
-  hasPhoto: boolean;
+  tiers: FieldTiers;
+  as: "locked" | "unlocked";
+  photoSrc: string | null;
 }) {
-  const [state, action] = useActionState(fieldsAction, initialFormState);
-  const [tiers, setTiers] = useState<FieldTiers>(saved);
-  const [as, setAs] = useState<"locked" | "unlocked">("locked");
-  const preview = composePreview(open, tiers, as);
-  const changed = PASSPORT_FIELDS.some((f) => tiers[f] !== saved[f]);
-
   return (
-    <div className="grid grid-cols-1 gap-8 xl:grid-cols-2 xl:items-start">
-      <form action={action} className="flex flex-col gap-4" noValidate>
-        <FormMessage state={state} />
-        <ul className="flex flex-col divide-y divide-line rounded-lg bg-surface ring-1 ring-line ring-inset">
-          {PASSPORT_FIELDS.map((field) => {
-            const rule = FIELD_RULES[field];
-            return (
-              <li key={field} className="flex flex-col gap-3 px-4 py-3.5">
-                <div>
-                  <p className="text-body font-medium">{rule.label}</p>
-                  <p className="text-footnote leading-snug text-ink-muted">{rule.detail}</p>
-                </div>
-                {rule.allowed.length > 1 ? (
-                  <SegmentedControl
-                    name={`tier.${field}`}
-                    legend={`Who sees ${rule.label.toLowerCase()}`}
-                    options={rule.allowed.map((t) => ({ value: t, label: TIER_LABELS[t] }))}
-                    value={tiers[field]}
-                    onChange={(v) => setTiers((prev) => ({ ...prev, [field]: v as FieldTier }))}
-                  />
-                ) : (
-                  <p className="text-subhead text-ink-subtle">Always shown to everyone</p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        <p className="text-footnote text-ink-muted">
-          Everyone: anyone with your link. Unlockers: people with an access code you gave them, and verified brands if
-          you allow them. Amounts only ever appear as bands, never exact figures.
-        </p>
-        <div>
-          <SubmitButton pendingLabel="Saving…">{changed ? "Save changes" : "Save"}</SubmitButton>
-        </div>
-      </form>
-
-      <section aria-labelledby="preview-heading" className="flex flex-col gap-4 xl:sticky xl:top-10">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 id="preview-heading" className="text-headline font-semibold">
-            Preview
-          </h3>
-          <SegmentedControl
-            name="preview-as"
-            legend="Preview as"
-            options={[
-              { value: "locked", label: "Public view" },
-              { value: "unlocked", label: "Unlocked view" },
-            ]}
-            value={as}
-            onChange={(v) => setAs(v as "locked" | "unlocked")}
-          />
-        </div>
-        <div className="rounded-lg bg-paper p-5 ring-1 ring-line ring-inset" aria-live="polite">
-          <PassportRender view={preview} photoSrc={hasPhoto ? "/passport/sharing/photo" : null} logoBase={null} />
-        </div>
-        <p className="text-footnote text-ink-muted">
-          {changed ? "Preview of your unsaved changes. " : ""}Brand logos appear only where the brand&apos;s verified
-          organisation has approved one.
-        </p>
-      </section>
+    <div className="rounded-lg bg-paper p-5 ring-1 ring-line ring-inset" aria-live="polite">
+      <PassportRender view={composePreview(open, tiers, as)} photoSrc={photoSrc} logoBase={null} />
     </div>
   );
 }
 
-export function OptionsForm({
-  indexable,
+const PREVIEW_AS = [
+  { value: "locked", label: "Public view" },
+  { value: "unlocked", label: "Unlocked view" },
+];
+
+/**
+ * The Visibility screen: bio, who sees each field and private-work totals, in
+ * ONE save. First time it continues to the Preview step; on a live page what
+ * shows less applies at once and the rest waits in the draft. On wide screens
+ * a live preview sits beside the form.
+ */
+export function VisibilityForm({
+  tiers: saved,
+  bio,
   includePrivateInTotals,
+  open,
+  photoSrc,
+  submitLabel,
+  live,
 }: {
-  indexable: boolean;
+  tiers: FieldTiers;
+  bio: string | null;
   includePrivateInTotals: boolean;
+  open: PublicPassportView | null;
+  photoSrc: string | null;
+  submitLabel: string;
+  live: boolean;
 }) {
-  const [state, action] = useActionState(optionsAction, initialFormState);
+  const [state, action] = useActionState(contentAction, initialFormState);
+  const [tiers, setTiers] = useState<FieldTiers>(saved);
+  const [as, setAs] = useState<"locked" | "unlocked">("locked");
+
+  return (
+    <div className="grid grid-cols-1 gap-8 xl:grid-cols-2 xl:items-start">
+      <form action={action} className="flex flex-col gap-6" noValidate>
+        <FormMessage state={state} />
+        <FormField
+          id="bio"
+          label="Short bio"
+          description={`Up to ${BIO_MAX} characters. Leave out phone numbers, email addresses and ID numbers.`}
+          errors={state.fieldErrors?.bio}
+        >
+          {(a11y) => (
+            <textarea
+              {...a11y}
+              name="bio"
+              rows={3}
+              maxLength={BIO_MAX}
+              defaultValue={bio ?? ""}
+              className={cn(fieldClasses, "h-auto py-3")}
+            />
+          )}
+        </FormField>
+
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-3 text-headline font-semibold">Who sees each part</legend>
+          <ul className="flex flex-col divide-y divide-line rounded-lg bg-surface ring-1 ring-line ring-inset">
+            {PASSPORT_FIELDS.map((field) => {
+              const rule = FIELD_RULES[field];
+              return (
+                <li key={field} className="flex flex-col gap-3 px-4 py-3.5">
+                  <div>
+                    <p className="text-body font-medium">{rule.label}</p>
+                    <p className="text-footnote leading-snug text-ink-muted">{rule.detail}</p>
+                  </div>
+                  {rule.allowed.length > 1 ? (
+                    <SegmentedControl
+                      name={`tier.${field}`}
+                      legend={`Who sees ${rule.label.toLowerCase()}`}
+                      options={rule.allowed.map((t) => ({ value: t, label: TIER_LABELS[t] }))}
+                      value={tiers[field]}
+                      onChange={(v) => setTiers((prev) => ({ ...prev, [field]: v as FieldTier }))}
+                    />
+                  ) : (
+                    <p className="text-subhead text-ink-subtle">Always shown to everyone</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-footnote text-ink-muted">
+            Everyone: anyone with your link. Unlockers: people with an access code you gave them, and verified brands if
+            you allow them. Amounts only ever appear as bands, never exact figures.
+          </p>
+        </fieldset>
+
+        <div className="rounded-lg bg-surface px-4 ring-1 ring-line ring-inset">
+          <SwitchRow
+            name="includePrivateInTotals"
+            label="Count private work in totals"
+            description="Private collaborations never appear by name. When on, they still count in numbers such as “5 brand collaborations” and in bands, so those numbers can be higher than the brands people see."
+            defaultChecked={includePrivateInTotals}
+          />
+        </div>
+
+        {live ? (
+          <p className="text-footnote text-ink-muted">
+            Anything you hide or remove applies to your live page straight away. Anything that shows more waits until
+            you publish your changes.
+          </p>
+        ) : null}
+        <FormFooter>
+          <SubmitButton size="lg" pendingLabel="Saving…">
+            {submitLabel}
+          </SubmitButton>
+        </FormFooter>
+      </form>
+
+      {open ? (
+        <section aria-labelledby="side-preview-heading" className="hidden flex-col gap-4 xl:sticky xl:top-10 xl:flex">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="side-preview-heading" className="text-headline font-semibold">
+              Preview
+            </h2>
+            <SegmentedControl
+              name="side-preview-as"
+              legend="Preview as"
+              options={PREVIEW_AS}
+              value={as}
+              onChange={(v) => setAs(v as "locked" | "unlocked")}
+            />
+          </div>
+          <PreviewFrame open={open} tiers={tiers} as={as} photoSrc={photoSrc} />
+          <p className="text-footnote text-ink-muted">
+            Updates as you choose. Brand logos appear only where the brand&apos;s verified organisation has approved
+            one.
+          </p>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The Preview step / "Preview changes": Public view or Unlocked view, and —
+ * when a live page has a pending draft — your changes or the page as it is now.
+ */
+export function PreviewPanel({
+  draft,
+  live,
+}: {
+  draft: { open: PublicPassportView; tiers: FieldTiers; photoSrc: string | null };
+  live?: { open: PublicPassportView; tiers: FieldTiers; photoSrc: string | null };
+}) {
+  const [as, setAs] = useState<"locked" | "unlocked">("locked");
+  const [version, setVersion] = useState<"draft" | "live">("draft");
+  const shown = version === "live" && live ? live : draft;
+  return (
+    <section aria-label="Preview" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        {live ? (
+          <SegmentedControl
+            name="preview-version"
+            legend="Which version"
+            options={[
+              { value: "draft", label: "Your changes" },
+              { value: "live", label: "Live now" },
+            ]}
+            value={version}
+            onChange={(v) => setVersion(v as "draft" | "live")}
+          />
+        ) : null}
+        <SegmentedControl
+          name="preview-as"
+          legend="Preview as"
+          options={PREVIEW_AS}
+          value={as}
+          onChange={(v) => setAs(v as "locked" | "unlocked")}
+        />
+      </div>
+      <PreviewFrame open={shown.open} tiers={shown.tiers} as={as} photoSrc={shown.photoSrc} />
+      <p className="text-footnote text-ink-muted">
+        Public view: anyone with your link. Unlocked view: someone with an access code, or a verified brand if you allow
+        them. Brand logos appear only where the brand&apos;s verified organisation has approved one.
+      </p>
+    </section>
+  );
+}
+
+export function IndexingForm({ indexable }: { indexable: boolean }) {
+  const [state, action] = useActionState(indexingAction, initialFormState);
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
       <FormMessage state={state} />
@@ -253,18 +335,14 @@ export function OptionsForm({
         <SwitchRow
           name="indexable"
           label="Let search engines list my Passport"
-          description="Off: your page asks search engines not to index it. Only the public tier is ever visible to them."
+          description="Off: your page asks search engines not to index it. Only the public tier is ever visible to them. Applies straight away."
           defaultChecked={indexable}
-        />
-        <SwitchRow
-          name="includePrivateInTotals"
-          label="Count private work in totals"
-          description="Private collaborations never appear by name. When on, they still count in numbers such as “5 brand collaborations” and in bands, so those numbers can be higher than the brands people see."
-          defaultChecked={includePrivateInTotals}
         />
       </div>
       <div>
-        <SubmitButton variant="secondary">Save options</SubmitButton>
+        <SubmitButton variant="secondary" className="h-touch">
+          Save
+        </SubmitButton>
       </div>
     </form>
   );
@@ -325,9 +403,9 @@ export function AudienceForm({
           error={state.fieldErrors?.agree}
         />
       ) : null}
-      <div>
-        <SubmitButton variant="secondary">Save</SubmitButton>
-      </div>
+      <FormFooter>
+        <SubmitButton size="lg">Save who can unlock</SubmitButton>
+      </FormFooter>
     </form>
   );
 }
