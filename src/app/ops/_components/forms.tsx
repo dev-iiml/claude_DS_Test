@@ -285,3 +285,72 @@ export function DecisionForm({ requestId, ownRequest }: { requestId: string; own
     </form>
   );
 }
+
+/** A control-plane feature switch: on needs a second ops admin; off applies at once. */
+export function FeatureSwitchForm({ feature, enabled, label }: { feature: string; enabled: boolean; label: string }) {
+  const [state, action] = useActionState(proposeChangeAction, initialFormState);
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <FormMessage state={state} />
+      <input type="hidden" name="action" value="set_feature" />
+      <input type="hidden" name="feature" value={feature} />
+      <input type="hidden" name="enabled" value={enabled ? "false" : "true"} />
+      <ReasonField
+        state={state}
+        placeholder={
+          enabled
+            ? "e.g. Pausing while we review a partner query"
+            : "e.g. Partner lender confirmed the AA purpose covers it"
+        }
+      />
+      <ApprovalNote needsApproval={!enabled} />
+      <div>
+        <SubmitButton variant={enabled ? "destructive" : "secondary"} pendingLabel="Submitting…">
+          {enabled ? `Turn off ${label.toLowerCase()} now` : `Request to turn on ${label.toLowerCase()}`}
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+/** A platform limit (Stage 19): lowering applies at once (a kill switch); raising needs a second ops admin. */
+export function PlatformLimitForm({
+  limit,
+  value,
+  min,
+  max,
+}: {
+  limit: string;
+  value: number;
+  min: number;
+  max: number;
+}) {
+  const [state, action] = useActionState(proposeChangeAction, initialFormState);
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <FormMessage state={state} />
+      <input type="hidden" name="action" value="set_limit" />
+      <input type="hidden" name="limit" value={limit} />
+      <FormField
+        id={`limit-${limit}`}
+        label="New value"
+        required
+        description={`${min}–${max}. Currently ${value}.`}
+        errors={state.fieldErrors?.value}
+      >
+        {(a11y) => (
+          <Input {...a11y} name="value" inputMode="numeric" defaultValue={String(value)} className="max-w-32" />
+        )}
+      </FormField>
+      <ReasonField state={state} placeholder="e.g. Lowering while we look into unusual unlock volume" />
+      <p className="text-footnote leading-snug text-ink-subtle">
+        Lowering takes effect immediately and is recorded. Raising needs approval from a second ops admin.
+      </p>
+      <div>
+        <SubmitButton variant="secondary" pendingLabel="Submitting…">
+          Change limit
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}

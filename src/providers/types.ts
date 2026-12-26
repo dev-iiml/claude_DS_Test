@@ -11,6 +11,9 @@ export const PROVIDER_KINDS = [
   "bureau",
   "financial_data",
   "lender",
+  "document_storage",
+  "file_scan",
+  "business_verification",
 ] as const;
 export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 

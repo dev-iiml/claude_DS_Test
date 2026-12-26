@@ -7,6 +7,12 @@ export const CONSENT_KEYS = {
   financialEligibility: "financial_eligibility",
   lenderSharing: "lender_sharing",
   lenderHandoff: "lender_handoff",
+  brandOpportunities: "brand_opportunities",
+  productAnalytics: "product_analytics",
+  brandWorkRecords: "brand_work_records",
+  brandPaymentMatch: "brand_payment_match",
+  publicPassport: "public_passport",
+  passportUnlock: "passport_unlock",
 } as const;
 export type ConsentKey = (typeof CONSENT_KEYS)[keyof typeof CONSENT_KEYS];
 
@@ -26,6 +32,12 @@ export const ERASURE_SCOPES = [
   "professional_graph",
   "identity_lookup",
   "financial_inputs",
+  "access_requests",
+  "product_analytics_events",
+  "financial_funnel_events",
+  "brand_work_records",
+  "brand_payment_matches",
+  "public_passport_content",
 ] as const;
 export type ErasureScope = (typeof ERASURE_SCOPES)[number];
 
