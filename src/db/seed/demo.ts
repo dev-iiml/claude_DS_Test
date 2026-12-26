@@ -258,7 +258,7 @@ export async function seedDemoData(db: Database, password: string, opts: { stagi
       if (exists) continue;
       createdProfiles++;
 
-      const reachedBusiness = ["business", "interests", "consent"].includes(c.lastCompletedStep);
+      const reachedBusiness = ["business", "consent"].includes(c.lastCompletedStep);
       if (c.completed) {
         await tx.insert(consentReceipts).values({
           id: demoIds.receipt(c.n),

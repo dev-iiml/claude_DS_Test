@@ -21,7 +21,7 @@ const ROOT = join(process.cwd(), "src/app");
 
 /** Calls that authorise (each verified by its own tests) or helpers that call one first. */
 const GUARD_NAME =
-  /^(require(Creator|Member|Admin|OpsAdmin|PartnershipsAdmin|BrandWorkReviewer|BrandMember|VerifiedBrandMember|InsightsViewer|ConsentCentreAccess|Partner|ApiUser|ApiCreator|ApiMember|ApiBrandMember|User)|load(Application|Onboarding)Step|resumePath|handle(About|Profile|Business|Interests|Consent))$/;
+  /^(require(Creator|Member|Admin|OpsAdmin|PartnershipsAdmin|BrandWorkReviewer|BrandMember|VerifiedBrandMember|InsightsViewer|ConsentCentreAccess|Partner|ApiUser|ApiCreator|ApiMember|ApiBrandMember|User)|load(Application|Onboarding)Step|resumePath|handle(About|Profile|Business|Interests|Consent|You|BusinessAndJoin))$/;
 /** Text form, for the helper files. */
 const GUARD = new RegExp(`\\b${GUARD_NAME.source.slice(1, -1)}\\s*\\(`);
 

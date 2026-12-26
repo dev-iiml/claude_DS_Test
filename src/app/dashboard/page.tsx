@@ -15,7 +15,7 @@ import { getDb } from "@/db";
 import { listOpportunitiesForCreator, listRequestsForCreator } from "@/modules/access";
 import { listRecordsForCreator } from "@/modules/brand-work";
 import { OPPORTUNITY_KIND_LABELS } from "@/modules/access/presentation";
-import { getCreatorDashboard } from "@/modules/creator-profile/queries";
+import { getCreatorDashboard, hasAnsweredInterests } from "@/modules/creator-profile/queries";
 import { getOpenApplication, listApplications } from "@/modules/financial-eligibility/application-service";
 import { getCreatorLenderView } from "@/modules/lending";
 import { getPointsSummary } from "@/modules/rewards/ledger-service";
@@ -24,7 +24,7 @@ import { formatPoints } from "@/modules/rewards/rules";
 import { requireMember } from "../_lib/member";
 import { lenderBadge } from "../eligibility/_lib/lender-badge";
 import { CreatorShell } from "../_components/creator-shell";
-import { buildHomeQueue, type QueueItem } from "./_lib/queue";
+import { buildHomeQueue, isHomeGoal, type QueueItem } from "./_lib/queue";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -43,7 +43,7 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
   const { user, passport } = await requireMember();
   const db = getDb();
   // Independent reads in one round; each is scoped to this creator.
-  const [view, openCheck, checks, work, requests, opportunities, points] = await Promise.all([
+  const [view, openCheck, checks, work, requests, opportunities, points, answeredInterests] = await Promise.all([
     getCreatorDashboard(db, user.userId),
     getOpenApplication({ db }, user.userId),
     listApplications(db, user.userId),
@@ -51,6 +51,7 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
     listRequestsForCreator(db, user.userId),
     listOpportunitiesForCreator(db, { userId: user.userId, creatorId: passport.creatorId }),
     getPointsSummary(db, passport.creatorId, 0),
+    hasAnsweredInterests(db, passport.creatorId),
   ]);
   // The latest check shared with a partner lender — looked up even when a newer check is open, so starting a new
   // check never hides an offer or decision on an earlier one.
@@ -63,12 +64,14 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
   // What the creator can act on first; tier-locked and full ones after.
   const rank = (a: string) => (a === "open" || a === "requested" || a === "approved" ? 0 : 1);
   const featured = [...opportunities].sort((a, b) => rank(a.availability) - rank(b.availability)).slice(0, 3);
-  const { welcome } = await searchParams;
+  const { welcome, goal } = await searchParams;
 
   const connected = passport.accounts.filter((a) => a.status === "connected").length;
   const declared = passport.connectablePlatforms.find((p) => p.declaredHandle) ?? null;
   // Profile details (asked in onboarding) and verification (connecting an account) are separate states.
-  const missingDetails = view ? view.completion.items.filter((i) => !i.done && i.key !== "connected") : [];
+  const missingAll = view ? view.completion.items.filter((i) => !i.done && i.key !== "connected") : [];
+  // Professional interests are optional (asked in Access), so they never make the profile "missing details".
+  const missingDetails = missingAll.filter((i) => i.key !== "interests");
 
   const queue = buildHomeQueue({
     work: work.map((r) => ({
@@ -96,7 +99,9 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
       declared: declared ? { code: declared.code, label: declared.label } : null,
       signalsOn: passport.consents.professionalAnalytics,
       missingDetails: missingDetails.map((i) => i.label),
+      interestsMissing: !answeredInterests,
     },
+    goal: isHomeGoal(goal) ? goal : null,
   });
   const caughtUp = !queue.attention.length && !queue.inProgress.length && !queue.nextStep;
 

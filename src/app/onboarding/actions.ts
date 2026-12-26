@@ -2,54 +2,24 @@
 
 import { redirect } from "next/navigation";
 
-import { getDb } from "@/db";
-import { formError, readCheckbox, readText, fieldErrorsFromZod, type FormState } from "@/lib/forms";
-import { completeOnboarding } from "@/modules/creator-profile/onboarding-service";
-import { consentStepSchema } from "@/modules/creator-profile/schemas";
-import { requireCreator } from "@/modules/identity";
+import type { FormState } from "@/lib/forms";
 
-import { fromDomainError, handleAbout, handleBusiness, handleInterests, handleProfile } from "./_lib/step-handlers";
+import { handleBusinessAndJoin, handleYou } from "./_lib/step-handlers";
 import { onboardingPath } from "./_lib/steps";
 
-/** Thin onboarding actions: shared step handler, then route to the next step. */
+/**
+ * Sign-up in three steps (Dec 2026): You and your work → Business and consent
+ * (membership starts) → Choose a goal. Thin: shared step handler, then route.
+ */
 
-export async function saveAboutAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const error = await handleAbout(form, "onboarding");
-  if (error) return error;
-  redirect(onboardingPath("profile"));
-}
-
-export async function saveProfileAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const error = await handleProfile(form, "onboarding");
+export async function saveYouAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const error = await handleYou(form);
   if (error) return error;
   redirect(onboardingPath("business"));
 }
 
-export async function saveBusinessAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const error = await handleBusiness(form, "onboarding");
+export async function saveBusinessAndJoinAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const error = await handleBusinessAndJoin(form);
   if (error) return error;
-  redirect(onboardingPath("interests"));
-}
-
-export async function saveInterestsAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const error = await handleInterests(form, "onboarding");
-  if (error) return error;
-  redirect(onboardingPath("consent"));
-}
-
-export async function completeOnboardingAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await requireCreator();
-  const parsed = consentStepSchema.safeParse({
-    consentDefinitionId: readText(form, "consentDefinitionId"),
-    agree: readCheckbox(form, "agree"),
-  });
-  if (!parsed.success) {
-    return formError("Please check the highlighted fields.", { fieldErrors: fieldErrorsFromZod(parsed.error) });
-  }
-  try {
-    await completeOnboarding(getDb(), user.userId, { consentDefinitionId: parsed.data.consentDefinitionId });
-  } catch (error) {
-    return fromDomainError(error, {}, "consent", "onboarding");
-  }
-  redirect("/dashboard?welcome=1");
+  redirect(onboardingPath("goal"));
 }

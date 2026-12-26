@@ -6,12 +6,11 @@ import { CheckboxChip, ChoiceFieldset, FormField, FormFooter, FormMessage, Radio
 import { SubmitButton } from "@/components/creatorco/submit-button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
-import { initialFormState } from "@/lib/forms";
+import { initialFormState, type FormState } from "@/lib/forms";
 import { MAX_CATEGORIES } from "@/modules/creator-profile/domain";
 
 import { updateProfileAction } from "@/app/passport/actions";
 
-import { saveProfileAction } from "../actions";
 import { listValue, textValue } from "../_lib/form-values";
 
 interface Option {
@@ -28,24 +27,20 @@ interface Saved {
   platforms: Record<string, string>;
 }
 
-export function ProfileForm({
-  mode = "onboarding",
+/** The creator-profile fields without a form — Passport edit and sign-up's "You and your work". */
+export function ProfileFields({
+  state,
   categories,
   platforms,
   saved,
   maxMonth,
 }: {
-  /** `passport` saves edits to a completed profile. */
-  mode?: "onboarding" | "passport";
+  state: FormState;
   categories: Option[];
   platforms: Option[];
   saved: Saved;
   maxMonth: string;
 }) {
-  const [state, action] = useActionState(
-    mode === "passport" ? updateProfileAction : saveProfileAction,
-    initialFormState,
-  );
   const e = state.fieldErrors ?? {};
   const [selected, setSelected] = useState<string[]>(() => listValue(state, "platforms", Object.keys(saved.platforms)));
 
@@ -64,8 +59,7 @@ export function ProfileForm({
     setSelected((cur) => (on ? [...new Set([...cur, code])] : cur.filter((c) => c !== code)));
 
   return (
-    <form action={action} className="flex flex-col gap-7" noValidate>
-      <FormMessage state={state} />
+    <>
       <FormField
         id="primaryCreatorHandle"
         label="Primary creator handle"
@@ -234,9 +228,32 @@ export function ProfileForm({
           })}
         </ul>
       </ChoiceFieldset>
+    </>
+  );
+}
 
+export function ProfileForm({
+  categories,
+  platforms,
+  saved,
+  maxMonth,
+}: {
+  categories: Option[];
+  platforms: Option[];
+  saved: Saved;
+  maxMonth: string;
+}) {
+  const [state, action] = useActionState(updateProfileAction, initialFormState);
+  // React resets a form after its action returns; controlled choices would then look unchecked. Remount the form per
+  // result so every field renders from state (typed values are echoed back in it).
+  const [formKey, setFormKey] = useState({ state, n: 0 });
+  if (formKey.state !== state) setFormKey({ state, n: formKey.n + 1 });
+  return (
+    <form key={formKey.n} action={action} className="flex flex-col gap-7" noValidate>
+      <FormMessage state={state} />
+      <ProfileFields state={state} categories={categories} platforms={platforms} saved={saved} maxMonth={maxMonth} />
       <FormFooter>
-        <SubmitButton size="lg">{mode === "passport" ? "Save changes" : "Save and continue"}</SubmitButton>
+        <SubmitButton size="lg">Save changes</SubmitButton>
       </FormFooter>
     </form>
   );

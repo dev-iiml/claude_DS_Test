@@ -29,5 +29,6 @@ export async function updateBusinessAction(_prev: FormState, form: FormData): Pr
 export async function updateInterestsAction(_prev: FormState, form: FormData): Promise<FormState> {
   const error = await handleInterests(form, "passport");
   if (error) return error;
-  redirect("/passport?updated=interests");
+  // Access asks for interests the first time (they're no longer a sign-up step): go back there.
+  redirect(form.get("from") === "access" ? "/access?notice=interests" : "/passport?updated=interests");
 }

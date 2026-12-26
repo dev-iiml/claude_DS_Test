@@ -6,6 +6,26 @@
 
 export type QueueTone = "neutral" | "info" | "warning" | "success" | "brand";
 
+/**
+ * The first goal a new member picks at the end of sign-up. It only shapes Home's next step on that first visit
+ * (it travels in the link); nothing is stored.
+ */
+export const HOME_GOALS = [
+  {
+    key: "work",
+    choice: "Show my work",
+    choiceDetail: "Verify your creator activity and add brand collaborations to your Passport.",
+  },
+  { key: "access", choice: "Find opportunities", choiceDetail: "Brand programmes, PR and experiences in Access." },
+  {
+    key: "finance",
+    choice: "Check financial eligibility",
+    choiceDetail: "Optional, with its own consent. Any eligibility is subject to partner-lender approval.",
+  },
+] as const;
+export type HomeGoal = (typeof HOME_GOALS)[number]["key"];
+export const isHomeGoal = (v: unknown): v is HomeGoal => HOME_GOALS.some((g) => g.key === v);
+
 export interface QueueItem {
   /** `<entity>:<id>` — one row per record, however many signals point at it. */
   key: string;
@@ -52,7 +72,11 @@ export interface QueueInput {
     declared: { code: string; label: string } | null;
     signalsOn: boolean;
     missingDetails: string[];
+    /** Optional professional interests not given yet (asked in Access; suggested last). */
+    interestsMissing?: boolean;
   };
+  /** The goal picked at the end of sign-up, on the first visit only. */
+  goal?: HomeGoal | null;
 }
 
 export interface HomeQueue {
@@ -173,21 +197,52 @@ export function buildHomeQueue(input: QueueInput): HomeQueue {
     });
 
   const s = input.setup;
-  const nextStep = !s.connected
-    ? {
-        href: s.declared ? `/passport/connect?platform=${s.declared.code}` : "/passport/connect",
-        label: s.declared ? `Connect ${s.declared.label} to verify your creator activity` : "Connect a creator account",
-        detail: "Until then, your activity shows as self-declared.",
-      }
-    : !s.signalsOn
-      ? {
-          href: "/passport/signals",
-          label: "Turn on professional signals",
-          detail: "Optional. See how your creator business is trending.",
-        }
-      : s.missingDetails.length
-        ? { href: "/passport", label: "Add missing profile details", detail: s.missingDetails.join(", ") }
-        : null;
+  const connectStep = {
+    href: s.declared ? `/passport/connect?platform=${s.declared.code}` : "/passport/connect",
+    label: s.declared ? `Connect ${s.declared.label} to verify your creator activity` : "Connect a creator account",
+    detail: "Until then, your activity shows as self-declared.",
+  };
+  const goalStep =
+    input.goal === "work"
+      ? s.connected
+        ? {
+            href: "/passport/brand-work/new",
+            label: "Add your first brand work",
+            detail: "Verified collaborations strengthen your Passport. Drafts stay private.",
+          }
+        : connectStep
+      : input.goal === "access"
+        ? {
+            href: "/access",
+            label: "Browse Access",
+            detail: "Brand programmes, PR and experiences. Tell us what interests you the first time.",
+          }
+        : input.goal === "finance" && !input.openCheck && !input.sharedCheck
+          ? {
+              href: "/eligibility",
+              label: "Check financial eligibility",
+              detail: "Optional, with its own consent. Nothing is shared until you choose.",
+            }
+          : null;
+  const nextStep = goalStep
+    ? goalStep
+    : !s.connected
+      ? connectStep
+      : !s.signalsOn
+        ? {
+            href: "/passport/signals",
+            label: "Turn on professional signals",
+            detail: "Optional. See how your creator business is trending.",
+          }
+        : s.missingDetails.length
+          ? { href: "/passport", label: "Add missing profile details", detail: s.missingDetails.join(", ") }
+          : s.interestsMissing
+            ? {
+                href: "/passport/edit/interests",
+                label: "Tell us what interests you",
+                detail: "Optional. Shapes the programmes and experiences we show you in Access.",
+              }
+            : null;
 
   return { attention: order(attention), inProgress: order(inProgress), nextStep };
 }

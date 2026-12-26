@@ -26,5 +26,5 @@ export async function signUp(page: Page, email: string, password = E2E_PASSWORD)
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/onboarding\/welcome$/);
+  await expect(page).toHaveURL(/\/onboarding\/you$/);
 }

@@ -4,7 +4,7 @@ import { E2E_PASSWORD, signIn, signUp, uniqueEmail } from "./helpers";
 
 test.describe("authentication and role-based access", () => {
   test("protected routes require sign-in", async ({ page }) => {
-    for (const path of ["/dashboard", "/onboarding/about", "/admin"]) {
+    for (const path of ["/dashboard", "/onboarding/you", "/admin"]) {
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(path).replace(/%2F/g, "(%2F|/)")}`));
     }
@@ -74,7 +74,7 @@ test.describe("authentication and role-based access", () => {
     await expect(page.getByText("Creator accounts")).toBeVisible();
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/admin$/);
-    await page.goto("/onboarding/about");
+    await page.goto("/onboarding/you");
     await expect(page).toHaveURL(/\/admin$/);
   });
 

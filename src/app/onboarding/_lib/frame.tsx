@@ -21,7 +21,7 @@ export function OnboardingFrame({
       eyebrow={ONBOARDING_PROGRESS.find((s) => s.key === step)?.label}
       title={title}
       description={description}
-      actions={<SignOutForm />}
+      actions={step === "goal" ? undefined : <SignOutForm />}
       backHref={back ? onboardingPath(back) : null}
     >
       {children}

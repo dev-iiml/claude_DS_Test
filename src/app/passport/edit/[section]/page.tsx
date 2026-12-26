@@ -22,7 +22,10 @@ const SECTIONS = {
   about: { title: "About you", description: "Your legal name stays private. Your display name is how you appear." },
   profile: { title: "Creator profile", description: "What you create and where you publish." },
   business: { title: "Business", description: "Legal form and GST registration are separate — keep both current." },
-  interests: { title: "Interests", description: "Shapes the programmes and access we show you." },
+  interests: {
+    title: "Interests",
+    description: "Optional. Shapes the brand programmes and experiences we show you in Access.",
+  },
 } as const;
 type Section = keyof typeof SECTIONS;
 
@@ -34,8 +37,9 @@ export async function generateMetadata({ params }: PageProps<"/passport/edit/[se
 }
 
 /** Passport editing: the onboarding forms in `passport` mode. */
-export default async function EditSectionPage({ params }: PageProps<"/passport/edit/[section]">) {
+export default async function EditSectionPage({ params, searchParams }: PageProps<"/passport/edit/[section]">) {
   const { section } = await params;
+  const fromAccess = (await searchParams).from === "access";
   if (!isSection(section)) notFound();
   const { user } = await requireMember();
   const db = getDb();
@@ -44,22 +48,22 @@ export default async function EditSectionPage({ params }: PageProps<"/passport/e
   let form: React.ReactNode;
   switch (section) {
     case "about":
-      form = <AboutForm mode="passport" {...await aboutFormProps(db, user.userId, state)} />;
+      form = <AboutForm {...await aboutFormProps(db, user.userId, state)} />;
       break;
     case "profile":
-      form = <ProfileForm mode="passport" {...await profileFormProps(db, state)} />;
+      form = <ProfileForm {...await profileFormProps(db, state)} />;
       break;
     case "business":
       form = <BusinessForm mode="passport" {...await businessFormProps(db, user.userId, state)} />;
       break;
     case "interests":
-      form = <InterestsForm mode="passport" {...await interestsFormProps(db, state)} />;
+      form = <InterestsForm {...await interestsFormProps(db, state)} from={fromAccess ? "access" : null} />;
       break;
   }
 
   return (
     <CreatorShell>
-      <BackLink href="/passport" label="Passport" />
+      {fromAccess ? <BackLink href="/access" label="Access" /> : <BackLink href="/passport" label="Passport" />}
       <PageHeader title={SECTIONS[section].title} description={SECTIONS[section].description} />
       <div className="max-w-2xl">{form}</div>
     </CreatorShell>

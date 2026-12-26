@@ -58,7 +58,7 @@ describe("onboarding step navigation", () => {
   it("starts at 'about' and ends at 'done'", () => {
     expect(nextOnboardingStep(null)).toBe("about");
     expect(nextOnboardingStep("about")).toBe("profile");
-    expect(nextOnboardingStep("interests")).toBe("consent");
+    expect(nextOnboardingStep("business")).toBe("consent"); // interests is not a sign-up step
     expect(nextOnboardingStep("consent")).toBe("done");
   });
 
@@ -67,11 +67,12 @@ describe("onboarding step navigation", () => {
     expect(canAccessStep("profile", null)).toBe(false);
     expect(canAccessStep("business", "about")).toBe(false);
     expect(canAccessStep("business", "profile")).toBe(true);
-    expect(canAccessStep("about", "interests")).toBe(true);
+    expect(canAccessStep("about", "business")).toBe(true);
+    expect(canAccessStep("consent", "business")).toBe(true);
   });
 
   it("never regresses progress when an earlier step is re-saved", () => {
-    expect(advanceProgress("interests", "about")).toBe("interests");
+    expect(advanceProgress("business", "about")).toBe("business");
     expect(advanceProgress("about", "profile")).toBe("profile");
     expect(advanceProgress(null, "about")).toBe("about");
   });
