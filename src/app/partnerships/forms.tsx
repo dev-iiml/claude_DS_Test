@@ -8,7 +8,15 @@ import { fieldClasses, Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 import { initialFormState } from "@/lib/forms";
-import { ACCESS_DECLINE_REASONS, MAX_POINTS_COST, MAX_SEATS, OPPORTUNITY_KINDS } from "@/modules/access/domain";
+import {
+  ACCESS_DECLINE_REASONS,
+  MAX_DECISION_DAYS,
+  MAX_POINTS_COST,
+  MAX_REQUEST_MESSAGE,
+  MAX_SEATS,
+  MIN_DESK_QUESTION,
+  OPPORTUNITY_KINDS,
+} from "@/modules/access/domain";
 import {
   ACCESS_DECLINE_REASON_LABELS,
   OPPORTUNITY_KIND_LABELS,
@@ -17,10 +25,12 @@ import {
 import { CREATOR_STATUS_TIERS } from "@/modules/creator-status/status";
 
 import {
+  askForInformationAction,
   closeOpportunityAction,
   createOpportunityAction,
   completeRequestAction,
   decideRequestAction,
+  startReviewAction,
   updateOpportunityAction,
 } from "./actions";
 
@@ -41,6 +51,8 @@ export interface OpportunityFormValues {
   opensAt: string;
   closesAt: string;
   status: string;
+  /** "" when no turnaround is set. */
+  decisionDays: string;
 }
 
 export function OpportunityForm({
@@ -150,6 +162,26 @@ export function OpportunityForm({
           )}
         </FormField>
       </div>
+      <FormField
+        id="decisionDays"
+        label="Usual decision time (days)"
+        optionalLabel
+        description="Shown to creators as “Usually decided within N days”. Leave blank to show nothing — only set it if the desk can keep to it."
+        errors={e.decisionDays}
+      >
+        {(a11y) => (
+          <Input
+            {...a11y}
+            name="decisionDays"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={MAX_DECISION_DAYS}
+            defaultValue={v("decisionDays")}
+            className="sm:max-w-[12rem]"
+          />
+        )}
+      </FormField>
       <div>
         <SubmitButton pendingLabel="Saving…">{initial.id ? "Save changes" : "Create opportunity"}</SubmitButton>
       </div>
@@ -166,6 +198,54 @@ export function CloseOpportunityForm({ id }: { id: string }) {
       <div>
         <SubmitButton variant="secondary" pendingLabel="Closing…">
           Close to new requests
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+/** Starts the review of a new request: the creator sees "In review". */
+export function StartReviewForm({ requestId }: { requestId: string }) {
+  const [state, action] = useActionState(startReviewAction, initialFormState);
+  return (
+    <form action={action} className="flex flex-col gap-3" noValidate>
+      <FormMessage state={state} />
+      <input type="hidden" name="requestId" value={requestId} />
+      <div>
+        <SubmitButton pendingLabel="Starting…">Start review</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+/** Asks the creator a question; the request shows "Needs information" until they reply. Points stay held. */
+export function AskForInformationForm({ requestId }: { requestId: string }) {
+  const [state, action] = useActionState(askForInformationAction, initialFormState);
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <FormMessage state={state} />
+      <input type="hidden" name="requestId" value={requestId} />
+      <FormField
+        id="question"
+        label="Ask the creator for information"
+        description="Shown to the creator as written. Never ask for IDs, contact details, bank or financial details."
+        errors={state.fieldErrors?.question}
+      >
+        {(a11y) => (
+          <textarea
+            {...a11y}
+            name="question"
+            rows={3}
+            minLength={MIN_DESK_QUESTION}
+            maxLength={MAX_REQUEST_MESSAGE}
+            defaultValue={String(state.values?.question ?? "")}
+            className={cn(fieldClasses, "h-auto py-3")}
+          />
+        )}
+      </FormField>
+      <div>
+        <SubmitButton variant="secondary" pendingLabel="Sending…">
+          Send question
         </SubmitButton>
       </div>
     </form>

@@ -4,7 +4,9 @@ import { count, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import {
+  accessRequestMessages,
   accessRequests,
+  accessSavedOpportunities,
   brands,
   consentReceipts,
   creatorPointsLedger,
@@ -16,6 +18,7 @@ import {
 } from "@/db/schema";
 import {
   AccessError,
+  askForInformation,
   cancelAccessRequest,
   closeOpportunity,
   createOpportunity,
@@ -24,7 +27,15 @@ import {
   getOpportunityForCreator,
   getRequestForStaff,
   listOpportunitiesForCreator,
+  listRequestMessages,
+  listRequestMessagesForCreator,
+  listRequestsForStaff,
+  listSavedForCreator,
+  replyToRequest,
   requestAccess,
+  saveOpportunity,
+  startRequestReview,
+  unsaveOpportunity,
   updateOpportunity,
 } from "@/modules/access";
 import { CONSENT_KEYS, hasValidConsent } from "@/modules/consent";
@@ -118,7 +129,13 @@ async function brand() {
 
 async function opportunity(
   staff: string,
-  overrides: Partial<{ minTier: "member" | "onyx" | "icon"; pointsCost: number; seats: number; closesAt: Date }> = {},
+  overrides: Partial<{
+    minTier: "member" | "onyx" | "icon";
+    pointsCost: number;
+    seats: number;
+    closesAt: Date;
+    decisionDays: number | null;
+  }> = {},
 ) {
   const now = Date.now();
   return createOpportunity(db, {
@@ -136,6 +153,7 @@ async function opportunity(
       opensAt: new Date(now - DAY),
       closesAt: overrides.closesAt ?? new Date(now + 30 * DAY),
       status: "live",
+      decisionDays: overrides.decisionDays ?? null,
     },
   });
 }
@@ -521,8 +539,10 @@ describe("Access requests", () => {
       consentDefinitionId: BRAND_CONSENT,
       source: "api",
     });
-    await requestAccess(db, { userId: m.userId, opportunityId: pendingOpp, note: null, source: "api" });
+    const p = await requestAccess(db, { userId: m.userId, opportunityId: pendingOpp, note: null, source: "api" });
     await decideAccessRequest(db, { staffUserId: staff, requestId: a.requestId, decision: { decision: "approve" } });
+    // A question still waiting for the creator: cancelled and erased with the rest.
+    await askForInformation(db, { staffUserId: staff, requestId: p.requestId, question: "Which dates suit you best?" });
     expect(await getPointsSummary(db, m.creatorId)).toMatchObject({ balance: 200, onHold: 100 });
 
     const result = await withdrawPurpose(
@@ -533,6 +553,9 @@ describe("Access requests", () => {
     expect(result.erasures).toEqual([{ scope: "access_requests", status: "completed", holdReasons: [] }]);
     const [left] = await db.select({ n: count() }).from(accessRequests).where(eq(accessRequests.userId, m.userId));
     expect(left!.n).toBe(0);
+    expect(
+      await db.select().from(accessRequestMessages).where(eq(accessRequestMessages.requestId, p.requestId)),
+    ).toEqual([]);
     // The pending hold came back; the approved one stays spent (its request reference cleared).
     const summary = await getPointsSummary(db, m.creatorId);
     expect(summary).toMatchObject({ balance: 300, onHold: 0 });
@@ -545,5 +568,185 @@ describe("Access requests", () => {
     await expect(
       requestAccess(db, { userId: m.userId, opportunityId: pendingOpp, note: null, source: "api" }),
     ).rejects.toMatchObject({ code: "consent_required" });
+  });
+});
+
+describe("Access review states, questions and saved opportunities (D3)", () => {
+  it("start review → ask → reply → decide, with points held throughout and the text checked", async () => {
+    const staff = await staffUser();
+    const m = await member("mira.review.test");
+    const opp = await opportunity(staff, { pointsCost: 150, decisionDays: 5 });
+    const view = await getOpportunityForCreator(db, { userId: m.userId, creatorId: m.creatorId, opportunityId: opp });
+    expect(view?.decisionDays).toBe(5);
+    const { requestId } = await requestAccess(db, {
+      userId: m.userId,
+      opportunityId: opp,
+      note: null,
+      consentDefinitionId: BRAND_CONSENT,
+      source: "api",
+    });
+
+    // Staff can't act on their own request; the creator can't reply before a question.
+    await expect(startRequestReview(db, { staffUserId: m.userId, requestId })).rejects.toMatchObject({
+      code: "wrong_state",
+    });
+    await expect(replyToRequest(db, { userId: m.userId, requestId, reply: "Hello" })).rejects.toMatchObject({
+      code: "wrong_state",
+    });
+
+    await startRequestReview(db, { staffUserId: staff, requestId });
+    await startRequestReview(db, { staffUserId: staff, requestId }); // idempotent
+    expect(await requestOf(requestId)).toMatchObject({ status: "in_review", reviewStartedBy: staff });
+    expect((await listRequestsForStaff(db, { status: "pending" })).some((r) => r.id === requestId)).toBe(true);
+
+    // No identifiers in the desk's question or the creator's reply.
+    await expect(
+      askForInformation(db, { staffUserId: staff, requestId, question: "Please send your PAN ABCDE1234F to us" }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    await askForInformation(db, { staffUserId: staff, requestId, question: "Which city would you shoot in?" });
+    expect(await requestOf(requestId)).toMatchObject({ status: "needs_info" });
+    await expect(
+      askForInformation(db, { staffUserId: staff, requestId, question: "And a second question here?" }),
+    ).rejects.toMatchObject({ code: "wrong_state" });
+    expect(await getPointsSummary(db, m.creatorId)).toMatchObject({ onHold: 150 });
+
+    const other = await member("mira.other.test");
+    await expect(replyToRequest(db, { userId: other.userId, requestId, reply: "Not mine" })).rejects.toMatchObject({
+      code: "not_found",
+    });
+    expect(await listRequestMessagesForCreator(db, { userId: other.userId, requestId })).toEqual([]);
+    await expect(
+      replyToRequest(db, { userId: m.userId, requestId, reply: "Call me on 9876543210" }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    await replyToRequest(db, { userId: m.userId, requestId, reply: "Chennai, near the beach." });
+    expect(await requestOf(requestId)).toMatchObject({ status: "in_review" });
+    expect((await listRequestMessages(db, requestId)).map((x) => [x.author, x.body])).toEqual([
+      ["desk", "Which city would you shoot in?"],
+      ["creator", "Chennai, near the beach."],
+    ]);
+
+    // Messages are append-only.
+    await expect(
+      db.update(accessRequestMessages).set({ body: "changed" }).where(eq(accessRequestMessages.requestId, requestId)),
+    ).rejects.toThrow();
+
+    await decideAccessRequest(db, { staffUserId: staff, requestId, decision: { decision: "approve" } });
+    expect(await requestOf(requestId)).toMatchObject({ status: "approved" });
+    expect(await getPointsSummary(db, m.creatorId)).toMatchObject({ onHold: 0 });
+    // Closed: no more questions.
+    await expect(
+      askForInformation(db, { staffUserId: staff, requestId, question: "One more thing to ask?" }),
+    ).rejects.toMatchObject({ code: "wrong_state" });
+  });
+
+  it("asking from a new request starts the review; cancel and expiry work from any pending state", async () => {
+    const staff = await staffUser();
+    const m = await member("mira.pending.test");
+    const opp1 = await opportunity(staff, { pointsCost: 100 });
+    const opp2 = await opportunity(staff, { pointsCost: 50 });
+    const r1 = await requestAccess(db, {
+      userId: m.userId,
+      opportunityId: opp1,
+      note: null,
+      consentDefinitionId: BRAND_CONSENT,
+      source: "api",
+    });
+    const r2 = await requestAccess(db, { userId: m.userId, opportunityId: opp2, note: null, source: "api" });
+    await askForInformation(db, { staffUserId: staff, requestId: r1.requestId, question: "Which dates suit you?" });
+    expect(await requestOf(r1.requestId)).toMatchObject({ status: "needs_info" });
+    expect((await requestOf(r1.requestId)).reviewStartedAt).not.toBeNull();
+    // A second live request for the same opportunity is still refused while one is in review.
+    await expect(
+      requestAccess(db, { userId: m.userId, opportunityId: opp1, note: null, source: "api" }),
+    ).rejects.toMatchObject({ code: "wrong_state" });
+
+    await cancelAccessRequest(db, { userId: m.userId, requestId: r1.requestId });
+    expect(await requestOf(r1.requestId)).toMatchObject({ status: "cancelled" });
+    await startRequestReview(db, { staffUserId: staff, requestId: r2.requestId });
+    await closeOpportunity(db, { staffUserId: staff, id: opp2 });
+    expect(await requestOf(r2.requestId)).toMatchObject({ status: "expired" });
+    expect(await getPointsSummary(db, m.creatorId)).toMatchObject({ onHold: 0 });
+
+    // The database refuses moves the service would never make.
+    await expect(
+      db.update(accessRequests).set({ status: "needs_info" }).where(eq(accessRequests.id, r2.requestId)),
+    ).rejects.toThrow();
+  });
+
+  it("the database only allows forward review moves", async () => {
+    const staff = await staffUser();
+    const m = await member("mira.guard.test");
+    const opp = await opportunity(staff, { pointsCost: 0 });
+    const { requestId } = await requestAccess(db, {
+      userId: m.userId,
+      opportunityId: opp,
+      note: null,
+      consentDefinitionId: BRAND_CONSENT,
+      source: "api",
+    });
+    // requested → needs_info skips the review.
+    await expect(
+      db
+        .update(accessRequests)
+        .set({ status: "needs_info", reviewStartedAt: new Date() })
+        .where(eq(accessRequests.id, requestId)),
+    ).rejects.toThrow();
+    await startRequestReview(db, { staffUserId: staff, requestId });
+    // in_review → requested, and changing who started the review, are refused.
+    await expect(
+      db.update(accessRequests).set({ status: "requested" }).where(eq(accessRequests.id, requestId)),
+    ).rejects.toThrow();
+    await expect(
+      db.update(accessRequests).set({ reviewStartedBy: m.userId }).where(eq(accessRequests.id, requestId)),
+    ).rejects.toThrow();
+  });
+
+  it("saves opportunities privately and idempotently", async () => {
+    const staff = await staffUser();
+    const m = await member("mira.saved.test");
+    const live = await opportunity(staff, { pointsCost: 10 });
+    const closed = await opportunity(staff, { pointsCost: 10 });
+    await saveOpportunity(db, { userId: m.userId, opportunityId: live });
+    await saveOpportunity(db, { userId: m.userId, opportunityId: live });
+    await saveOpportunity(db, { userId: m.userId, opportunityId: closed });
+    await closeOpportunity(db, { staffUserId: staff, id: closed });
+    const saved = await listSavedForCreator(db, { userId: m.userId, creatorId: m.creatorId });
+    expect(saved.map((o) => o.id).sort()).toEqual([live, closed].sort());
+    expect(saved.find((o) => o.id === closed)?.availability).toBe("closed");
+    expect(saved.every((o) => o.saved)).toBe(true);
+    const all = await listOpportunitiesForCreator(db, { userId: m.userId, creatorId: m.creatorId });
+    expect(all.find((o) => o.id === live)?.saved).toBe(true);
+
+    // Drafts can't be saved; un-saving is idempotent; another member's list is separate.
+    const draft = await createOpportunity(db, {
+      staffUserId: staff,
+      values: {
+        brandId: await brand(),
+        title: "Draft Drop",
+        kind: "pr_drop",
+        category: "Beauty",
+        summary: "A draft.",
+        details: "Not visible to creators.",
+        minTier: "member",
+        pointsCost: 0,
+        seats: 1,
+        opensAt: new Date(Date.now() - DAY),
+        closesAt: new Date(Date.now() + DAY),
+        status: "draft",
+      },
+    });
+    await expect(saveOpportunity(db, { userId: m.userId, opportunityId: draft })).rejects.toMatchObject({
+      code: "not_found",
+    });
+    const other = await member("mira.saved.other");
+    expect(await listSavedForCreator(db, { userId: other.userId, creatorId: other.creatorId })).toEqual([]);
+    await unsaveOpportunity(db, { userId: other.userId, opportunityId: live }); // not theirs: no effect
+    await unsaveOpportunity(db, { userId: m.userId, opportunityId: live });
+    await unsaveOpportunity(db, { userId: m.userId, opportunityId: live });
+    const [left] = await db
+      .select({ n: count() })
+      .from(accessSavedOpportunities)
+      .where(eq(accessSavedOpportunities.userId, m.userId));
+    expect(left!.n).toBe(1);
   });
 });

@@ -110,7 +110,7 @@ export const PURPOSES: readonly PurposePolicy[] = [
     core: false,
     onWithdraw: [
       "Pending Access requests are cancelled and their Creator Points returned.",
-      "Your Access request history, including any notes, is erased.",
+      "Your Access request history, including any notes and messages with the partnerships team, is erased.",
       "You can't request new opportunities until you give this consent again. Your Creator Points balance stays.",
     ],
     erasure: ["access_requests"],

@@ -52,7 +52,7 @@ export interface QueueInput {
     opportunityId: string;
     title: string;
     brandName: string;
-    status: "requested" | "approved" | "declined" | "cancelled" | "expired";
+    status: "requested" | "in_review" | "needs_info" | "approved" | "declined" | "cancelled" | "expired";
     pointsHeld: number;
     completedAt: Date | null;
     requestedAt: Date;
@@ -143,12 +143,21 @@ export function buildHomeQueue(input: QueueInput): HomeQueue {
       dueAt: null,
       updatedAt: r.requestedAt,
     };
-    if (r.status === "requested")
+    const held = `${r.pointsHeld > 0 ? `${r.pointsHeld} points held` : "no points held"}`;
+    if (r.status === "needs_info")
+      attention.push({
+        ...base,
+        detail: `${r.brandName} · the partnerships team asked a question`,
+        badge: { label: "Needs your reply", tone: "warning" },
+      });
+    else if (r.status === "requested")
       inProgress.push({
         ...base,
-        detail: `${r.brandName} · ${r.pointsHeld > 0 ? `${r.pointsHeld} points held` : "no points held"}`,
+        detail: `${r.brandName} · ${held}`,
         badge: { label: "Decision pending", tone: "info" },
       });
+    else if (r.status === "in_review")
+      inProgress.push({ ...base, detail: `${r.brandName} · ${held}`, badge: { label: "In review", tone: "info" } });
     else if (r.status === "approved" && !r.completedAt)
       inProgress.push({ ...base, detail: `${r.brandName} · approved`, badge: { label: "Approved", tone: "success" } });
   }

@@ -69,6 +69,20 @@ export const RATE_LIMITS = {
     onLimit: "reject",
     description: "Access requests per account per day.",
   },
+  "access.reply": {
+    subject: "user",
+    limit: 20,
+    windowSeconds: DAY,
+    onLimit: "reject",
+    description: "Replies to the partnerships team's questions per account per day.",
+  },
+  "access.save": {
+    subject: "user",
+    limit: 200,
+    windowSeconds: DAY,
+    onLimit: "reject",
+    description: "Saving or un-saving opportunities per account per day.",
+  },
   "brand_work.create": {
     subject: "user",
     limit: 30,

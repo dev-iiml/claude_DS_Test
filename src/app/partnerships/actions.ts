@@ -8,13 +8,15 @@ import { describeError, logger } from "@/lib/logger";
 import { fieldErrorsFromZod, formError, readText, type FormState } from "@/lib/forms";
 import {
   AccessError,
+  askForInformation,
   closeOpportunity,
   createOpportunity,
   completeAccessRequest,
   decideAccessRequest,
+  startRequestReview,
   updateOpportunity,
 } from "@/modules/access";
-import { accessDecisionSchema, opportunityInputSchema } from "@/modules/access/schemas";
+import { accessDecisionSchema, deskQuestionSchema, opportunityInputSchema } from "@/modules/access/schemas";
 import { requirePartnershipsAdmin } from "@/modules/identity";
 
 const idSchema = z.uuid();
@@ -39,6 +41,7 @@ function readOpportunity(form: FormData) {
     opensAt: istLocal(readText(form, "opensAt")),
     closesAt: istLocal(readText(form, "closesAt")),
     status: readText(form, "status"),
+    decisionDays: readText(form, "decisionDays") ?? "",
   };
   const values = Object.fromEntries(
     Object.entries({ ...raw, opensAt: readText(form, "opensAt"), closesAt: readText(form, "closesAt") }).map(
@@ -137,4 +140,40 @@ export async function decideRequestAction(_prev: FormState, form: FormData): Pro
   redirect(
     `/partnerships/requests/${requestId.data}?notice=${decision.data.decision === "approve" ? "approved" : "declined"}`,
   );
+}
+
+/** Starts reviewing a new request (D3): the creator sees "In review". */
+export async function startReviewAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const staff = await requirePartnershipsAdmin();
+  const requestId = idSchema.safeParse(readText(form, "requestId"));
+  if (!requestId.success) return formError("Please reload and try again.");
+  try {
+    await startRequestReview(getDb(), { staffUserId: staff.userId, requestId: requestId.data });
+  } catch (error) {
+    return accessFailure(error, "We couldn't start the review.");
+  }
+  redirect(`/partnerships/requests/${requestId.data}?notice=review_started`);
+}
+
+/** Asks the creator a question (D3). Points stay held; the creator's reply puts the request back in review. */
+export async function askForInformationAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const staff = await requirePartnershipsAdmin();
+  const requestId = idSchema.safeParse(readText(form, "requestId"));
+  if (!requestId.success) return formError("Please reload and try again.");
+  const values = { question: readText(form, "question") ?? "" };
+  const question = deskQuestionSchema.safeParse(values.question);
+  if (!question.success)
+    return formError("Check the question.", { fieldErrors: { question: [question.error.issues[0]!.message] }, values });
+  try {
+    await askForInformation(getDb(), {
+      staffUserId: staff.userId,
+      requestId: requestId.data,
+      question: question.data,
+    });
+  } catch (error) {
+    if (error instanceof AccessError && error.code === "invalid")
+      return formError(error.message, { fieldErrors: { question: [error.message] }, values });
+    return accessFailure(error, "We couldn't send the question.", values);
+  }
+  redirect(`/partnerships/requests/${requestId.data}?notice=info_requested`);
 }

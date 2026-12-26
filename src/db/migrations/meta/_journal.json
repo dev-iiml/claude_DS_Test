@@ -337,6 +337,20 @@
       "when": 1798315769405,
       "tag": "0047_brand_claim_transfers",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798316027134,
+      "tag": "0048_access_review_saved",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798316034566,
+      "tag": "0049_access_review_guards",
+      "breakpoints": true
     }
   ]
 }

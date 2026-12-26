@@ -8,6 +8,7 @@ import {
   pointsTasks,
   users,
 } from "@/db/schema";
+import { PENDING_REQUEST_STATUSES, isPendingRequest } from "@/modules/access/domain";
 import type { DbExecutor } from "@/db/types";
 import { recordAuditEvent } from "@/modules/audit";
 
@@ -152,13 +153,15 @@ export async function reversePoints(
     const pending = await tx
       .select({ id: accessRequests.id })
       .from(accessRequests)
-      .where(and(eq(accessRequests.creatorId, input.creatorId), eq(accessRequests.status, "requested")))
+      .where(
+        and(eq(accessRequests.creatorId, input.creatorId), inArray(accessRequests.status, PENDING_REQUEST_STATUSES)),
+      )
       .for("update");
     for (const r of pending) {
       await tx
         .update(accessRequests)
         .set({ status: "cancelled", closedAt: now })
-        .where(and(eq(accessRequests.id, r.id), eq(accessRequests.status, "requested")));
+        .where(and(eq(accessRequests.id, r.id), inArray(accessRequests.status, PENDING_REQUEST_STATUSES)));
       await releasePoints(tx, { creatorId: input.creatorId, requestId: r.id, now });
     }
     balance = await pointsBalance(tx, input.creatorId);
@@ -317,7 +320,7 @@ export async function getPointsSummary(db: DbExecutor, creatorId: string, limit 
   // A hold is open while its request is pending; it stands as the spend once the request is approved —
   // or, when the request history was erased, if it was never released.
   const holdState = (r: (typeof rows)[number]) =>
-    released.has(r.requestId) ? "returned" : r.requestStatus === "requested" ? "held" : "spent";
+    released.has(r.requestId) ? "returned" : r.requestStatus && isPendingRequest(r.requestStatus) ? "held" : "spent";
   const balance = rows.reduce((s, r) => s + r.amount, 0);
   const onHold = rows.filter((r) => r.type === "hold" && holdState(r) === "held").reduce((s, r) => s - r.amount, 0);
   const page = rows.slice(0, limit);

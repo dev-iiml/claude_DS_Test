@@ -173,4 +173,21 @@ describe("Home queue", () => {
     });
     expect(q.attention[0]!.detail).toContain("membership continues");
   });
+
+  it("a request the desk asked about needs the creator's reply; one in review is in progress", () => {
+    const req = (id: string, status: "needs_info" | "in_review") => ({
+      id,
+      opportunityId: `o-${id}`,
+      title: `Opportunity ${id}`,
+      brandName: "Aurel Beauty",
+      status,
+      pointsHeld: 300,
+      completedAt: null,
+      requestedAt: t("20"),
+    });
+    const q = buildHomeQueue({ ...empty, requests: [req("a", "needs_info"), req("b", "in_review")] });
+    expect(q.attention.map((i) => [i.key, i.badge.label])).toEqual([["request:a", "Needs your reply"]]);
+    expect(q.inProgress.map((i) => [i.key, i.badge.label])).toEqual([["request:b", "In review"]]);
+    expect(q.attention[0]!.dueAt).toBeNull();
+  });
 });

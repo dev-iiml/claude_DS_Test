@@ -14,7 +14,7 @@ import { getCreatorStatus } from "@/modules/creator-status/status-service";
 import type { CreatorStatusTier } from "@/modules/creator-status/status";
 import { getLatestProfessionalGraph } from "@/modules/professional-graph/graph-service";
 
-import type { AccessDeclineReason, AccessRequestStatus } from "./domain";
+import { PENDING_REQUEST_STATUSES, type AccessDeclineReason, type AccessRequestStatus } from "./domain";
 
 /**
  * Partnerships-desk views of Access requests. Creator-professional data only —
@@ -38,7 +38,8 @@ export interface StaffRequestRow {
 
 export async function listRequestsForStaff(
   db: DbExecutor,
-  input: { status?: AccessRequestStatus; opportunityId?: string; limit?: number } = {},
+  /** `pending`: requested, in review or needs information (the desk's queue). */
+  input: { status?: AccessRequestStatus | "pending"; opportunityId?: string; limit?: number } = {},
 ): Promise<StaffRequestRow[]> {
   const rows = await db
     .select({
@@ -53,11 +54,19 @@ export async function listRequestsForStaff(
     .innerJoin(creatorProfiles, eq(creatorProfiles.id, accessRequests.creatorId))
     .where(
       and(
-        input.status ? eq(accessRequests.status, input.status) : undefined,
+        input.status === "pending"
+          ? inArray(accessRequests.status, PENDING_REQUEST_STATUSES)
+          : input.status
+            ? eq(accessRequests.status, input.status)
+            : undefined,
         input.opportunityId ? eq(accessRequests.opportunityId, input.opportunityId) : undefined,
       ),
     )
-    .orderBy(input.status === "requested" ? asc(accessRequests.requestedAt) : desc(accessRequests.requestedAt))
+    .orderBy(
+      input.status === "requested" || input.status === "pending"
+        ? asc(accessRequests.requestedAt)
+        : desc(accessRequests.requestedAt),
+    )
     .limit(input.limit ?? 100);
   return rows.map(({ r, title, brandName, displayName }) => ({
     id: r.id,
@@ -79,6 +88,7 @@ export interface StaffRequestDetail {
   tierAtRequest: CreatorStatusTier;
   note: string | null;
   requestedAt: Date;
+  reviewStartedAt: Date | null;
   decidedAt: Date | null;
   declineReason: AccessDeclineReason | null;
   completedAt: Date | null;
@@ -157,6 +167,7 @@ export async function getRequestForStaff(
     tierAtRequest: row.r.tierAtRequest,
     note: row.r.note,
     requestedAt: row.r.requestedAt,
+    reviewStartedAt: row.r.reviewStartedAt,
     decidedAt: row.r.decidedAt,
     declineReason: row.r.declineReason,
     completedAt: row.r.completedAt,
@@ -185,6 +196,6 @@ export async function countPendingRequests(db: DbExecutor) {
   const rows = await db
     .select({ id: accessRequests.id })
     .from(accessRequests)
-    .where(eq(accessRequests.status, "requested"));
+    .where(inArray(accessRequests.status, PENDING_REQUEST_STATUSES));
   return rows.length;
 }

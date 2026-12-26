@@ -19,6 +19,8 @@ export const OPPORTUNITY_STATUS_LABELS: Record<OpportunityStatus, string> = {
 
 export const ACCESS_REQUEST_STATUS_LABELS: Record<AccessRequestStatus, string> = {
   requested: "Requested",
+  in_review: "In review",
+  needs_info: "Needs information",
   approved: "Approved",
   declined: "Not selected",
   cancelled: "Cancelled",
@@ -31,6 +33,12 @@ export const ACCESS_DECLINE_REASON_LABELS: Record<AccessDeclineReason, string> =
   profile_incomplete: "Profile needs more detail",
   other: "Other",
 };
+
+/** "Usually decided within 5 days" — only when the desk has set a turnaround; null otherwise (show nothing). */
+export function decisionTurnaroundLabel(days: number | null): string | null {
+  if (!days) return null;
+  return `Usually decided within ${days} ${days === 1 ? "day" : "days"}`;
+}
 
 /** Short badge for an opportunity above the creator's Status: "Onyx+ only" or "Icon only". */
 export function tierLockLabel(tier: CreatorStatusTier): string {

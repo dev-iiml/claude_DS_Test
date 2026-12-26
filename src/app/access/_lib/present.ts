@@ -1,4 +1,5 @@
 import type { CreatorAvailability, CreatorOpportunityView, CreatorRequestView } from "@/modules/access";
+import { isPendingRequest } from "@/modules/access/domain";
 import { tierLockLabel } from "@/modules/access/presentation";
 import { formatPoints } from "@/modules/rewards/rules";
 
@@ -19,6 +20,7 @@ export function costLabel(points: number): string {
 }
 
 export function availabilityBadge(o: CreatorOpportunityView): { label: string; tone: Tone } {
+  if (o.availability === "requested" && o.request) return requestBadge({ status: o.request.status, completedAt: null });
   const labels: Record<CreatorAvailability, { label: string; tone: Tone }> = {
     open: { label: "Open", tone: "success" },
     requested: { label: "Decision pending", tone: "info" },
@@ -33,13 +35,17 @@ export function availabilityBadge(o: CreatorOpportunityView): { label: string; t
 }
 
 /**
- * A request's state for the creator, from existing domain values only: a pending request is "Decision pending" (no
- * invented "In review"), and completion comes from the partnerships desk's completion mark.
+ * A request's state for the creator, from real domain states only: "Decision pending" until the desk starts reviewing,
+ * then "In review", or "Needs your reply" when the desk asked a question; completion comes from the desk's mark.
  */
 export function requestBadge(r: Pick<CreatorRequestView, "status" | "completedAt">): { label: string; tone: Tone } {
   switch (r.status) {
     case "requested":
       return { label: "Decision pending", tone: "info" };
+    case "in_review":
+      return { label: "In review", tone: "info" };
+    case "needs_info":
+      return { label: "Needs your reply", tone: "warning" };
     case "approved":
       return r.completedAt ? { label: "Completed", tone: "success" } : { label: "Approved", tone: "success" };
     case "declined":
@@ -53,9 +59,10 @@ export function requestBadge(r: Pick<CreatorRequestView, "status" | "completedAt
 
 /** Active requests (still moving) vs history (finished either way). */
 export const isActiveRequest = (r: Pick<CreatorRequestView, "status" | "completedAt">) =>
-  r.status === "requested" || (r.status === "approved" && !r.completedAt);
+  isPendingRequest(r.status) || (r.status === "approved" && !r.completedAt);
 
 export const ACCESS_SECTIONS = (pending: number) => [
   { href: "/access", label: "Browse" },
+  { href: "/access/saved", label: "Saved" },
   { href: "/access/requests", label: "My requests", count: pending || undefined },
 ];

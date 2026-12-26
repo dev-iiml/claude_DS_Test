@@ -13,7 +13,7 @@ import {
   accessBrowseSchema,
   browseOpportunities,
 } from "@/modules/access/browse";
-import { OPPORTUNITY_KINDS } from "@/modules/access/domain";
+import { OPPORTUNITY_KINDS, isPendingRequest } from "@/modules/access/domain";
 import { firstParam } from "@/modules/passport/activity-query";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,7 @@ export default async function AccessPage({ searchParams }: PageProps<"/access">)
     b.show !== "all" ? b.show : null,
     b.sort !== "recommended" ? b.sort : null,
   ].filter(Boolean).length;
-  const pending = requests.filter((r) => r.status === "requested").length;
+  const pending = requests.filter((r) => isPendingRequest(r.status)).length;
   const pageHref = (page: number) => {
     const p = new URLSearchParams();
     if (b.q) p.set("q", b.q);
@@ -224,7 +224,10 @@ export default async function AccessPage({ searchParams }: PageProps<"/access">)
                     </p>
                   </div>
                   <p className="flex items-center justify-between text-footnote text-ink-subtle">
-                    <span>{costLabel(o.pointsCost)}</span>
+                    <span>
+                      {costLabel(o.pointsCost)}
+                      {o.saved ? " · Saved" : ""}
+                    </span>
                     <span>Closes {fullDate.format(o.closesAt)}</span>
                   </p>
                 </Link>

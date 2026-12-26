@@ -63,6 +63,7 @@ export default async function OpportunitiesPage() {
             opensAt: toIstLocal(now),
             closesAt: toIstLocal(new Date(now.getTime() + 30 * 86_400_000)),
             status: "draft",
+            decisionDays: "",
           }}
         />
       </section>

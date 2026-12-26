@@ -309,6 +309,22 @@ export const DATA_INVENTORY: readonly TableEntry[] = [
     holds: "requests, notes, points held, completion date",
     erasedBy: ["access_requests"],
   },
+  {
+    table: "public.access_request_messages",
+    domain: "access",
+    sensitivity: "confidential",
+    personal: true,
+    holds: "partnerships desk questions and creator replies on a pending request (free text, no identifiers)",
+    erasedBy: ["access_requests"],
+  },
+  {
+    table: "public.access_saved_opportunities",
+    domain: "access",
+    sensitivity: "internal",
+    personal: true,
+    holds: "the creator's private saved opportunities (never shown to staff or brands)",
+    retained: "until the creator removes it, or with the account (account closure: open item)",
+  },
 
   // Consent
   {

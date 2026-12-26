@@ -581,6 +581,8 @@ async function seedAccessPreview(tx: Parameters<Parameters<Database["transaction
       })
       .onConflictDoNothing();
   }
+  // The desk's optional "usually decided within N days" (D3) — set on two demo opportunities, unset on the rest.
+  const decisionDays: Record<number, number> = { 1: 5, 2: 7 };
   const all = [
     ...DEMO_OPPORTUNITIES.map((o) => ({ ...o, opensAt: ACCESS_OPENS, closesAt: ACCESS_CLOSES })),
     ...EXTRA_DEMO_OPPORTUNITIES,
@@ -602,6 +604,7 @@ async function seedAccessPreview(tx: Parameters<Parameters<Database["transaction
         opensAt: o.opensAt,
         closesAt: o.closesAt,
         status: "live",
+        decisionDays: decisionDays[o.n] ?? null,
         isSample: true,
         createdAt: SEED_AT,
         updatedAt: SEED_AT,

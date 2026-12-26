@@ -18,6 +18,8 @@ export function toIstLocal(d: Date): string {
 
 export const REQUEST_TONE: Record<AccessRequestStatus, Tone> = {
   requested: "warning",
+  in_review: "info",
+  needs_info: "neutral",
   approved: "success",
   declined: "neutral",
   cancelled: "neutral",

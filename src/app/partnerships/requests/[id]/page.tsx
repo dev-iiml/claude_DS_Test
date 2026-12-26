@@ -5,7 +5,8 @@ import { z } from "zod";
 import { BackLink, CreatorStatusBadge, ListGroup, ListRow, PageHeader, StatusBadge } from "@/components/creatorco";
 import { Alert } from "@/components/ui/alert";
 import { getDb } from "@/db";
-import { getRequestForStaff } from "@/modules/access";
+import { getRequestForStaff, listRequestMessages } from "@/modules/access";
+import { isPendingRequest } from "@/modules/access/domain";
 import { ACCESS_DECLINE_REASON_LABELS, ACCESS_REQUEST_STATUS_LABELS } from "@/modules/access/presentation";
 import { requirePartnershipsAdmin } from "@/modules/identity";
 import { partnershipsBrandSummary } from "@/modules/brand-work";
@@ -14,7 +15,7 @@ import { formatPoints } from "@/modules/rewards/rules";
 
 import { PartnershipsShell } from "../../../_components/creator-shell";
 import { REQUEST_TONE, istDateTime } from "../../_lib/present";
-import { CompleteRequestForm, DecideRequestForm } from "../../forms";
+import { AskForInformationForm, CompleteRequestForm, DecideRequestForm, StartReviewForm } from "../../forms";
 
 export const metadata: Metadata = { title: "Access request" };
 
@@ -22,6 +23,8 @@ const NOTICES: Record<string, string> = {
   approved: "Approved. The creator sees it on their Access page.",
   declined: "Declined. The creator's points were returned.",
   completed: "Marked completed. The creator earned their Access participation points.",
+  review_started: "Review started. The creator sees “In review”.",
+  info_requested: "Question sent. The request shows “Needs information” until the creator replies.",
 };
 
 const people = new Intl.NumberFormat("en-IN");
@@ -34,7 +37,11 @@ export default async function RequestPage({ params, searchParams }: PageProps<"/
   const r = await getRequestForStaff(getDb(), { requestId: id, staffUserId: staff.userId });
   if (!r) notFound();
   const notice = typeof q.notice === "string" ? NOTICES[q.notice] : undefined;
-  const brandWork = await partnershipsBrandSummary(getDb(), r.creatorId);
+  const [brandWork, messages] = await Promise.all([
+    partnershipsBrandSummary(getDb(), r.creatorId),
+    listRequestMessages(getDb(), r.id),
+  ]);
+  const pending = isPendingRequest(r.status);
 
   return (
     <PartnershipsShell role={staff.role}>
@@ -102,12 +109,37 @@ export default async function RequestPage({ params, searchParams }: PageProps<"/
             <ListRow label="Places" value={String(r.opportunity.seats)} />
             <ListRow label="Points" value={formatPoints(r.pointsHeld)} />
             <ListRow label="Requested" value={istDateTime.format(r.requestedAt)} />
+            {r.reviewStartedAt ? (
+              <ListRow label="Review started" value={istDateTime.format(r.reviewStartedAt)} />
+            ) : null}
             {r.decidedAt ? <ListRow label="Decided" value={istDateTime.format(r.decidedAt)} /> : null}
             {r.declineReason ? <ListRow label="Reason" value={ACCESS_DECLINE_REASON_LABELS[r.declineReason]} /> : null}
             {r.completedAt ? <ListRow label="Completed" value={istDateTime.format(r.completedAt)} /> : null}
           </ListGroup>
 
-          {r.status === "requested" ? (
+          {messages.length ? (
+            <ListGroup
+              id="messages"
+              label="Questions and replies"
+              footer="The creator sees these on their request. Erased with the request if the creator withdraws the brand opportunities consent."
+            >
+              {messages.map((m) => (
+                <ListRow
+                  key={m.id}
+                  label={m.author === "desk" ? "Partnerships asked" : "Creator replied"}
+                  value={istDateTime.format(m.createdAt)}
+                  detail={<span className="whitespace-pre-line">{m.body}</span>}
+                />
+              ))}
+            </ListGroup>
+          ) : null}
+
+          {r.status === "requested" ? <StartReviewForm requestId={r.id} /> : null}
+          {r.status === "requested" || r.status === "in_review" ? <AskForInformationForm requestId={r.id} /> : null}
+          {r.status === "needs_info" ? (
+            <Alert tone="info">Waiting for the creator&apos;s reply. You can still decide now.</Alert>
+          ) : null}
+          {pending ? (
             r.creator.paused ? (
               <>
                 <Alert tone="warning">This creator&apos;s membership is paused. You can only decline.</Alert>

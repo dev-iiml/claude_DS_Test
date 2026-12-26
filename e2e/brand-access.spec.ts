@@ -80,6 +80,8 @@ test.describe("Access preview and Creator Points (Stage 14)", () => {
     await page.getByRole("button", { name: "Request access" }).click();
     await expect(page.getByText(/Request sent/)).toBeVisible();
     await expect(page.getByRole("region", { name: "Your request" })).toContainText("300 points");
+    await expect(page.getByRole("region", { name: "Your request" })).toContainText("Decision pending");
+    await expect(page.getByRole("region", { name: "Your request" })).toContainText("Usually decided within 5 days");
 
     const access = await (await request.get("/api/v1/access", { headers: m.headers })).json();
     expect(access.points).toEqual({ balance: 450, onHold: 300 });
@@ -98,6 +100,31 @@ test.describe("Access preview and Creator Points (Stage 14)", () => {
     await staff.getByRole("link", { name: new RegExp(`${displayName} · Luxury Beauty Drop`) }).click();
     await expect(staff.getByRole("region", { name: "Note from the creator" })).toContainText("Autumn skincare");
     await expect(staff.getByRole("region", { name: "Creator", exact: true })).toContainText("No financial data");
+    // D3: start the review, then ask the creator a question (points stay held).
+    await staff.getByRole("button", { name: "Start review" }).click();
+    await expect(staff.getByText(/Review started\. The creator sees/)).toBeVisible();
+    const requestUrl = staff.url().split("?")[0]!;
+    await staff.getByLabel("Ask the creator for information").fill("Which routine videos would feature the line?");
+    await staff.getByRole("button", { name: "Send question" }).click();
+    await expect(staff.getByText(/Question sent/)).toBeVisible();
+
+    await page.goto("/dashboard");
+    await expect(page.getByText("Needs your reply")).toBeVisible();
+    await page
+      .getByRole("link", { name: /Luxury Beauty Drop/ })
+      .first()
+      .click();
+    await expect(page.getByRole("region", { name: "Messages with the partnerships team" })).toContainText(
+      "Which routine videos",
+    );
+    await page.getByLabel("Your reply").fill("My morning and night routine series, three videos.");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByText(/Reply sent/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Your request" })).toContainText("In review");
+    await expect(page.getByRole("region", { name: "Your request" })).toContainText("300 points");
+
+    await staff.goto(requestUrl);
+    await expect(staff.getByRole("region", { name: "Questions and replies" })).toContainText("morning and night");
     await staff.getByRole("button", { name: "Approve request" }).click();
     await expect(staff.getByText(/Approved\. The creator sees it/)).toBeVisible();
     expect((await staff.goto("/admin"))?.status()).toBe(404);
@@ -119,6 +146,30 @@ test.describe("Access preview and Creator Points (Stage 14)", () => {
     await signIn(page, "risk.admin@staff.creatorco.test");
     await expect(page).toHaveURL(/\/admin$/);
     expect((await page.goto("/partnerships"))?.status()).toBe(404);
+  });
+});
+
+test.describe("Saved opportunities (D3)", () => {
+  test("a member saves an opportunity for later and removes it", async ({ page, request }) => {
+    const m = await newMember(request, `Rhea ${Date.now().toString(36)}`);
+    await signIn(page, m.email, E2E_PASSWORD);
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/access?q=Luxury");
+    await page
+      .getByRole("list", { name: "Opportunities" })
+      .getByRole("link", { name: /Luxury Beauty Drop/ })
+      .click();
+    await page.getByRole("button", { name: "Save for later" }).click();
+    await expect(page.getByText(/Saved\. Find it under Access/)).toBeVisible();
+    await page.goto("/access");
+    await page.getByRole("navigation", { name: "Access sections" }).getByRole("link", { name: "Saved" }).click();
+    await expect(page).toHaveURL(/\/access\/saved$/);
+    const saved = page.getByRole("list", { name: "Saved opportunities" });
+    await expect(saved).toContainText("Luxury Beauty Drop");
+    const api = await (await request.get("/api/v1/access/saved", { headers: m.headers })).json();
+    expect(api.opportunities.map((o: { title: string }) => o.title)).toEqual(["Luxury Beauty Drop"]);
+    await saved.getByRole("button", { name: "Remove from Saved" }).click();
+    await expect(page.getByText("Nothing saved yet")).toBeVisible();
   });
 });
 

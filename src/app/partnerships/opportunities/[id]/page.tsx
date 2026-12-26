@@ -94,6 +94,7 @@ export default async function StaffOpportunityPage({
                   opensAt: toIstLocal(o.opensAt),
                   closesAt: toIstLocal(o.closesAt),
                   status: o.status,
+                  decisionDays: o.decisionDays ? String(o.decisionDays) : "",
                 }}
               />
             </section>

@@ -1,17 +1,24 @@
 import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 
 import type { Database } from "@/db/create-db";
-import { accessOpportunities, accessRequests, brands } from "@/db/schema";
+import { accessOpportunities, accessRequests, accessSavedOpportunities, brands } from "@/db/schema";
 import type { DbExecutor } from "@/db/types";
 import { recordAuditEvent } from "@/modules/audit";
 import { currentTier } from "@/modules/creator-status/status-service";
 import { meetsTier, type CreatorStatusTier } from "@/modules/creator-status/status";
 import { pointsBalance } from "@/modules/rewards/ledger-service";
 
-import type { AccessRequestStatus, OpportunityKind, OpportunityStatus } from "./domain";
+import {
+  ACTIVE_REQUEST_STATUSES,
+  PENDING_REQUEST_STATUSES,
+  isPendingRequest,
+  type AccessRequestStatus,
+  type OpportunityKind,
+  type OpportunityStatus,
+} from "./domain";
 import { AccessError } from "./errors";
 import { expireRequestsFor } from "./request-service";
-import type { OpportunityInput } from "./schemas";
+import type { OpportunityValues } from "./schemas";
 
 /**
  * Access opportunities (Stage 14). Phase 1: samples from fictional brands,
@@ -19,7 +26,7 @@ import type { OpportunityInput } from "./schemas";
  * request window is open; staff see everything.
  */
 
-/** Why a creator can or can't request right now. */
+/** Why a creator can or can't request right now. `requested` covers every pending state (requested, in review, needs information). */
 export type CreatorAvailability =
   "open" | "requested" | "approved" | "tier_locked" | "insufficient_points" | "full" | "not_open_yet" | "closed";
 
@@ -37,6 +44,10 @@ export interface CreatorOpportunityView {
   opensAt: Date;
   closesAt: Date;
   isSample: boolean;
+  /** The desk's "usually decided within N days", or null (show nothing). */
+  decisionDays: number | null;
+  /** On the creator's private saved list. */
+  saved: boolean;
   availability: CreatorAvailability;
   /** The creator's latest request for this opportunity, if any. */
   request: {
@@ -44,6 +55,8 @@ export interface CreatorOpportunityView {
     status: AccessRequestStatus;
     pointsHeld: number;
     requestedAt: Date;
+    /** When the partnerships desk started reviewing it. */
+    reviewStartedAt: Date | null;
     /** The creator's own note with the request. */
     note: string | null;
     declineReason: string | null;
@@ -68,7 +81,7 @@ function availabilityFor(
   now: Date,
 ): CreatorAvailability {
   if (ctx.requestStatus === "approved") return "approved";
-  if (ctx.requestStatus === "requested") return "requested";
+  if (ctx.requestStatus && isPendingRequest(ctx.requestStatus)) return "requested";
   if (o.status !== "live" || o.closesAt.getTime() <= now.getTime()) return "closed";
   if (o.opensAt.getTime() > now.getTime()) return "not_open_yet";
   if (ctx.seatsLeft <= 0) return "full";
@@ -79,8 +92,9 @@ function availabilityFor(
 
 async function creatorViews(
   db: DbExecutor,
-  input: { userId: string; creatorId: string; now: Date; opportunityId?: string },
+  input: { userId: string; creatorId: string; now: Date; opportunityId?: string; opportunityIds?: string[] },
 ): Promise<CreatorOpportunityView[]> {
+  if (input.opportunityIds && !input.opportunityIds.length) return [];
   const rows = await db
     .select({ o: accessOpportunities, brandName: brands.name, brandSample: brands.isSample })
     .from(accessOpportunities)
@@ -88,11 +102,16 @@ async function creatorViews(
     .where(
       input.opportunityId
         ? and(eq(accessOpportunities.id, input.opportunityId), inArray(accessOpportunities.status, ["live", "closed"]))
-        : and(eq(accessOpportunities.status, "live"), gt(accessOpportunities.closesAt, input.now)),
+        : input.opportunityIds
+          ? and(
+              inArray(accessOpportunities.id, input.opportunityIds),
+              inArray(accessOpportunities.status, ["live", "closed"]),
+            )
+          : and(eq(accessOpportunities.status, "live"), gt(accessOpportunities.closesAt, input.now)),
     )
     .orderBy(asc(accessOpportunities.closesAt), asc(accessOpportunities.title));
   const ids = rows.map((r) => r.o.id);
-  const [approved, tier, balance, requests] = await Promise.all([
+  const [approved, tier, balance, requests, saved] = await Promise.all([
     approvedCounts(db, ids),
     currentTier(db, input.creatorId),
     pointsBalance(db, input.creatorId),
@@ -103,7 +122,19 @@ async function creatorViews(
           .where(and(eq(accessRequests.creatorId, input.creatorId), inArray(accessRequests.opportunityId, ids)))
           .orderBy(desc(accessRequests.requestedAt))
       : Promise.resolve([]),
+    ids.length
+      ? db
+          .select({ id: accessSavedOpportunities.opportunityId })
+          .from(accessSavedOpportunities)
+          .where(
+            and(
+              eq(accessSavedOpportunities.creatorId, input.creatorId),
+              inArray(accessSavedOpportunities.opportunityId, ids),
+            ),
+          )
+      : Promise.resolve([]),
   ]);
+  const savedIds = new Set(saved.map((s) => s.id));
   return rows.map(({ o, brandName, brandSample }) => {
     const latest = requests.find((r) => r.opportunityId === o.id) ?? null;
     const seatsLeft = Math.max(0, o.seats - (approved.get(o.id) ?? 0));
@@ -121,6 +152,8 @@ async function creatorViews(
       opensAt: o.opensAt,
       closesAt: o.closesAt,
       isSample: o.isSample,
+      decisionDays: o.decisionDays,
+      saved: savedIds.has(o.id),
       availability: availabilityFor(o, { tier, balance, seatsLeft, requestStatus: latest?.status ?? null }, input.now),
       request: latest
         ? {
@@ -128,6 +161,7 @@ async function creatorViews(
             status: latest.status,
             pointsHeld: latest.pointsHeld,
             requestedAt: latest.requestedAt,
+            reviewStartedAt: latest.reviewStartedAt,
             note: latest.note,
             declineReason: latest.declineReason,
             completedAt: latest.completedAt,
@@ -143,6 +177,18 @@ export async function listOpportunitiesForCreator(
   input: { userId: string; creatorId: string; now?: Date },
 ): Promise<CreatorOpportunityView[]> {
   return creatorViews(db, { ...input, now: input.now ?? new Date() });
+}
+
+/** The creator's saved opportunities (live or closed), soonest closing first. */
+export async function listSavedForCreator(
+  db: DbExecutor,
+  input: { userId: string; creatorId: string; now?: Date },
+): Promise<CreatorOpportunityView[]> {
+  const rows = await db
+    .select({ id: accessSavedOpportunities.opportunityId })
+    .from(accessSavedOpportunities)
+    .where(eq(accessSavedOpportunities.creatorId, input.creatorId));
+  return creatorViews(db, { ...input, now: input.now ?? new Date(), opportunityIds: rows.map((r) => r.id) });
 }
 
 /** One live or closed opportunity (drafts are invisible to creators). */
@@ -188,9 +234,10 @@ export async function listOpportunitiesForStaff(db: DbExecutor): Promise<StaffOp
   const counts = await db
     .select({ id: accessRequests.opportunityId, status: accessRequests.status, n: count() })
     .from(accessRequests)
-    .where(inArray(accessRequests.status, ["requested", "approved"]))
+    .where(inArray(accessRequests.status, ACTIVE_REQUEST_STATUSES))
     .groupBy(accessRequests.opportunityId, accessRequests.status);
-  const n = (id: string, status: string) => Number(counts.find((c) => c.id === id && c.status === status)?.n ?? 0);
+  const n = (id: string, statuses: readonly string[]) =>
+    counts.filter((c) => c.id === id && statuses.includes(c.status)).reduce((sum, c) => sum + Number(c.n), 0);
   return rows.map(({ o, brandName }) => ({
     id: o.id,
     title: o.title,
@@ -200,8 +247,8 @@ export async function listOpportunitiesForStaff(db: DbExecutor): Promise<StaffOp
     minTier: o.minTier,
     pointsCost: o.pointsCost,
     seats: o.seats,
-    approved: n(o.id, "approved"),
-    pending: n(o.id, "requested"),
+    approved: n(o.id, ["approved"]),
+    pending: n(o.id, PENDING_REQUEST_STATUSES),
     opensAt: o.opensAt,
     closesAt: o.closesAt,
     isSample: o.isSample,
@@ -217,7 +264,7 @@ export async function getOpportunityForStaff(db: DbExecutor, id: string) {
   return row ? { ...row.o, brandName: row.brandName } : null;
 }
 
-export async function createOpportunity(db: Database, input: { staffUserId: string; values: OpportunityInput }) {
+export async function createOpportunity(db: Database, input: { staffUserId: string; values: OpportunityValues }) {
   return db.transaction(async (tx) => {
     const [brand] = await tx.select({ id: brands.id }).from(brands).where(eq(brands.id, input.values.brandId));
     if (!brand) throw new AccessError("invalid", "Choose a brand.");
@@ -243,7 +290,7 @@ export async function createOpportunity(db: Database, input: { staffUserId: stri
  */
 export async function updateOpportunity(
   db: Database,
-  input: { staffUserId: string; id: string; values: OpportunityInput },
+  input: { staffUserId: string; id: string; values: OpportunityValues },
 ) {
   await db.transaction(async (tx) => {
     const [current] = await tx
@@ -258,7 +305,7 @@ export async function updateOpportunity(
         .select({ n: count() })
         .from(accessRequests)
         .where(
-          and(eq(accessRequests.opportunityId, input.id), inArray(accessRequests.status, ["requested", "approved"])),
+          and(eq(accessRequests.opportunityId, input.id), inArray(accessRequests.status, ACTIVE_REQUEST_STATUSES)),
         );
       if (Number(pending?.n ?? 0) > 0)
         throw new AccessError("wrong_state", "Creators have requested this — close it instead of unpublishing.");

@@ -74,6 +74,7 @@ secrets (environment only; the database holds env var names).
 | `analytics.events` | confidential | analytics | yes | event, keyed pseudonym, enum props (incl. reviewed sign-up campaign tags), India-time day | erased on withdrawal: product_analytics_events, financial_funnel_events; purged after 24 months, once rolled up (analytics_maintenance) |
 | `iam.login_attempts` | confidential | identity | yes | hashed email, success flag | purged after 180 days (purge_auth_records) |
 | `ops.rate_limit_counters` | confidential | control plane | yes | keyed hash of IP/user/partner, window counts | purged after 48 hours (rate_limit_purge) |
+| `public.access_request_messages` | confidential | access | yes | partnerships desk questions and creator replies on a pending request (free text, no identifiers) | erased on withdrawal: access_requests |
 | `public.access_requests` | confidential | access | yes | requests, notes, points held, completion date | erased on withdrawal: access_requests |
 | `public.audit_events` | confidential | audit | yes | actor and entity ids, event type, small scalar metadata | append-only audit trail (period: counsel/RE) |
 | `public.brand_claim_transfers` | confidential | brand network | yes | requests to move a brand to the claiming organisation: the brand-domain email confirmed with a code, status, proposer and approver | kept with the organisation as the record of who moved a brand and why |
@@ -113,6 +114,7 @@ secrets (environment only; the database holds env var names).
 | `ops.provider_routes` | internal | control plane | no | routing, kill switch | no personal data |
 | `ops.provider_runtime` | internal | control plane | no | circuit breaker and health state | no personal data |
 | `ops.simulated_lender_policies` | internal | control plane | no | simulated lender policy versions | no personal data |
+| `public.access_saved_opportunities` | internal | access | yes | the creator's private saved opportunities (never shown to staff or brands) | until the creator removes it, or with the account (account closure: open item) |
 | `public.brand_aliases` | internal | reference | no | normalised brand-name aliases | kept as reference data |
 | `public.brand_directory` | internal | reference | no | canonical brand names and industries (business data) | kept as reference data; merged, never deleted |
 | `public.brand_directory_merges` | internal | reference | no | four-eyes merges of duplicate brands | kept as an audit of reference data |

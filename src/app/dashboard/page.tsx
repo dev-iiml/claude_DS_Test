@@ -65,7 +65,7 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
   const sentBadge = sentView ? lenderBadge(sentView) : null;
   const simulatedPilot = sentView !== null && "simulated" in sentView && sentView.simulated === true;
   // What the creator can act on first; tier-locked and full ones after.
-  const rank = (a: string) => (a === "open" || a === "requested" || a === "approved" ? 0 : 1);
+  const rank = (a: string) => (a === "open" || a === "requested" || a === "approved" ? 0 : 1); // "requested" = any pending state
   const featured = [...opportunities].sort((a, b) => rank(a.availability) - rank(b.availability)).slice(0, 3);
   const { welcome, goal } = await searchParams;
 

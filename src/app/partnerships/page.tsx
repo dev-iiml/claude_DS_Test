@@ -13,6 +13,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getDb } from "@/db";
 import { getServerEnv } from "@/lib/env";
 import { listOpportunitiesForStaff, listRequestsForStaff } from "@/modules/access";
+import { isPendingRequest } from "@/modules/access/domain";
 import { ACCESS_REQUEST_STATUS_LABELS } from "@/modules/access/presentation";
 import { STATUS_CRITERION_LABELS, criterionRequirement } from "@/modules/creator-status/presentation";
 import { EMPTY_STATUS_INPUTS, STATUS_RULES_VERSION, evaluateStatus } from "@/modules/creator-status/rules";
@@ -30,11 +31,11 @@ export default async function PartnershipsPage() {
   const staff = await requirePartnershipsAdmin();
   const db = getDb();
   const [pending, recent, opportunities] = await Promise.all([
-    listRequestsForStaff(db, { status: "requested" }),
+    listRequestsForStaff(db, { status: "pending" }),
     listRequestsForStaff(db, { limit: 20 }),
     listOpportunitiesForStaff(db),
   ]);
-  const decided = recent.filter((r) => r.status !== "requested");
+  const decided = recent.filter((r) => !isPendingRequest(r.status));
   const live = opportunities.filter((o) => o.status === "live");
   const rules = evaluateStatus(EMPTY_STATUS_INPUTS).criteria;
 
@@ -64,7 +65,7 @@ export default async function PartnershipsPage() {
         id="queue"
         label="Awaiting review"
         className="mt-8"
-        footer="Oldest first. Points stay held until you decide."
+        footer="Oldest first. Points stay held until you decide. Requests waiting for the creator's reply show “Needs information”."
       >
         {pending.length ? (
           pending.map((r) => (
@@ -73,7 +74,13 @@ export default async function PartnershipsPage() {
               href={`/partnerships/requests/${r.id}`}
               label={`${r.displayName} · ${r.opportunityTitle}`}
               detail={`${r.brandName} · ${formatPoints(r.pointsHeld)} held · ${istDateTime.format(r.requestedAt)}`}
-              accessory={<CreatorStatusBadge tier={r.tierAtRequest} />}
+              accessory={
+                r.status === "requested" ? (
+                  <CreatorStatusBadge tier={r.tierAtRequest} />
+                ) : (
+                  <StatusBadge tone={REQUEST_TONE[r.status]}>{ACCESS_REQUEST_STATUS_LABELS[r.status]}</StatusBadge>
+                )
+              }
             />
           ))
         ) : (

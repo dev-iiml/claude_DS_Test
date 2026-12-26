@@ -19,7 +19,14 @@ import {
 } from "@/modules/rewards/ledger-service";
 import { formatPoints } from "@/modules/rewards/rules";
 
-import type { AccessDeclineReason, AccessRequestStatus } from "./domain";
+import {
+  ACTIVE_REQUEST_STATUSES,
+  PENDING_REQUEST_STATUSES,
+  isPendingRequest,
+  type AccessDeclineReason,
+  type AccessRequestStatus,
+  type PendingRequestStatus,
+} from "./domain";
 import { AccessError } from "./errors";
 import type { AccessDecision } from "./schemas";
 
@@ -87,7 +94,7 @@ export async function requestAccess(
           and(
             eq(accessRequests.opportunityId, o.id),
             eq(accessRequests.creatorId, account.id),
-            inArray(accessRequests.status, ["requested", "approved"]),
+            inArray(accessRequests.status, ACTIVE_REQUEST_STATUSES),
           ),
         );
       if (active) throw new AccessError("wrong_state", "You've already requested this.");
@@ -174,7 +181,7 @@ async function creatorForUser(tx: DbExecutor, userId: string): Promise<string> {
 async function closePending(
   tx: DbExecutor,
   request: { id: string; creatorId: string },
-  status: Exclude<AccessRequestStatus, "requested" | "approved">,
+  status: Exclude<AccessRequestStatus, PendingRequestStatus | "approved">,
   now: Date,
   decision?: { staffUserId: string; reason: AccessDeclineReason },
 ) {
@@ -185,7 +192,7 @@ async function closePending(
       closedAt: now,
       ...(decision ? { decidedBy: decision.staffUserId, decidedAt: now, declineReason: decision.reason } : {}),
     })
-    .where(and(eq(accessRequests.id, request.id), eq(accessRequests.status, "requested")));
+    .where(and(eq(accessRequests.id, request.id), inArray(accessRequests.status, PENDING_REQUEST_STATUSES)));
   return releasePoints(tx, { creatorId: request.creatorId, requestId: request.id, now });
 }
 
@@ -200,7 +207,8 @@ export async function cancelAccessRequest(db: Database, input: { userId: string;
     if (!r) throw new AccessError("not_found");
     await lockOpportunity(tx, r.opportunityId, "share");
     const [locked] = await tx.select().from(accessRequests).where(eq(accessRequests.id, r.id)).for("update");
-    if (locked?.status !== "requested") throw new AccessError("wrong_state", "This request can't be cancelled now.");
+    if (!locked || !isPendingRequest(locked.status))
+      throw new AccessError("wrong_state", "This request can't be cancelled now.");
     const returned = await closePending(tx, locked, "cancelled", now);
     await recordAuditEvent(tx, {
       actorType: "user",
@@ -224,7 +232,7 @@ export async function decideAccessRequest(
     if (!r) throw new AccessError("not_found");
     const o = await lockOpportunity(tx, r.opportunityId, "update");
     const [locked] = await tx.select().from(accessRequests).where(eq(accessRequests.id, r.id)).for("update");
-    if (!o || locked?.status !== "requested")
+    if (!o || !locked || !isPendingRequest(locked.status))
       throw new AccessError("wrong_state", "This request has already been closed.");
 
     if (input.decision.decision === "decline") {
@@ -257,7 +265,7 @@ export async function decideAccessRequest(
     await tx
       .update(accessRequests)
       .set({ status: "approved", decidedBy: input.staffUserId, decidedAt: now, closedAt: now })
-      .where(and(eq(accessRequests.id, r.id), eq(accessRequests.status, "requested")));
+      .where(and(eq(accessRequests.id, r.id), inArray(accessRequests.status, PENDING_REQUEST_STATUSES)));
     await recordAuditEvent(tx, {
       actorType: "user",
       actorId: input.staffUserId,
@@ -312,7 +320,12 @@ export async function expireRequestsFor(tx: DbExecutor, input: { opportunityId: 
   const pending = await tx
     .select()
     .from(accessRequests)
-    .where(and(eq(accessRequests.opportunityId, input.opportunityId), eq(accessRequests.status, "requested")))
+    .where(
+      and(
+        eq(accessRequests.opportunityId, input.opportunityId),
+        inArray(accessRequests.status, PENDING_REQUEST_STATUSES),
+      ),
+    )
     .for("update");
   for (const r of pending) await closePending(tx, r, "expired", input.now);
   return pending.length;
@@ -338,7 +351,9 @@ export async function expireAccessRequests(deps: { db: Database; now?: Date }) {
             .select({ id: accessRequests.opportunityId })
             .from(accessRequests)
             .innerJoin(accessOpportunities, eq(accessOpportunities.id, accessRequests.opportunityId))
-            .where(and(eq(accessRequests.status, "requested"), eq(accessOpportunities.status, "closed"))),
+            .where(
+              and(inArray(accessRequests.status, PENDING_REQUEST_STATUSES), eq(accessOpportunities.status, "closed")),
+            ),
         ),
       ),
     );

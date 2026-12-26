@@ -8,6 +8,7 @@ export {
   listBrands,
   listOpportunitiesForCreator,
   listOpportunitiesForStaff,
+  listSavedForCreator,
   updateOpportunity,
   type CreatorAvailability,
   type CreatorOpportunityView,
@@ -29,4 +30,13 @@ export {
   type StaffRequestDetail,
   type StaffRequestRow,
 } from "./staff-views";
+export {
+  askForInformation,
+  listRequestMessages,
+  listRequestMessagesForCreator,
+  replyToRequest,
+  startRequestReview,
+  type RequestMessageView,
+} from "./review-service";
+export { saveOpportunity, unsaveOpportunity } from "./saved-service";
 export { cancelPendingAccessRequests, eraseAccessRequests } from "./erasure";

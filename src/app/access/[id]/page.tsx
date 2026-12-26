@@ -6,13 +6,14 @@ import { z } from "zod";
 import { BackLink, ListGroup, ListRow, StatusBadge } from "@/components/creatorco";
 import { Alert } from "@/components/ui/alert";
 import { getDb } from "@/db";
-import { getOpportunityForCreator } from "@/modules/access";
+import { getOpportunityForCreator, listRequestMessagesForCreator } from "@/modules/access";
 import {
   ACCESS_DECLINE_REASON_LABELS,
   OPPORTUNITY_KIND_LABELS,
+  decisionTurnaroundLabel,
   tierRequirementLabel,
 } from "@/modules/access/presentation";
-import type { AccessDeclineReason } from "@/modules/access/domain";
+import { isPendingRequest, type AccessDeclineReason } from "@/modules/access/domain";
 import { CONSENT_KEYS, getActiveDefinition, hasValidConsent } from "@/modules/consent";
 import { CREATOR_STATUS_LABELS } from "@/modules/creator-status/status";
 import { verifiedOrgForOpportunity } from "@/modules/brand-orgs/access-service";
@@ -24,9 +25,10 @@ import { recordAfterResponse } from "../../_lib/analytics";
 import { requireMember } from "../../_lib/member";
 import { CreatorShell } from "../../_components/creator-shell";
 import { PageTitle } from "../../_components/page-title";
-import { availabilityBadge, costLabel, fullDate } from "../_lib/present";
+import { SaveToggle } from "../_components/save-toggle";
+import { availabilityBadge, costLabel, fullDate, requestBadge } from "../_lib/present";
 
-import { CancelRequestForm, RequestAccessForm } from "./forms";
+import { CancelRequestForm, ReplyToRequestForm, RequestAccessForm } from "./forms";
 import { SharePassportWithOrg } from "./share-passport";
 
 export const metadata: Metadata = { title: "Opportunity" };
@@ -34,6 +36,13 @@ export const metadata: Metadata = { title: "Opportunity" };
 const NOTICES: Record<string, string> = {
   requested: "Request sent. Your points are held until the partnerships team decides.",
   cancelled: "Request cancelled. Your points are back in your balance.",
+  replied: "Reply sent. Your request is back with the partnerships team.",
+  saved: "Saved. Find it under Access → Saved.",
+  unsaved: "Removed from Saved.",
+};
+const PROBLEMS: Record<string, string> = {
+  save_failed: "We couldn't update Saved. Please try again.",
+  rate_limited: "Too many changes in a short time. Please try again later.",
 };
 
 export default async function OpportunityPage({ params, searchParams }: PageProps<"/access/[id]">) {
@@ -58,11 +67,17 @@ export default async function OpportunityPage({ params, searchParams }: PageProp
     o.availability === "open" && !consented ? await getActiveDefinition(db, CONSENT_KEYS.brandOpportunities) : null;
   const badge = availabilityBadge(o);
   // Stage 19 prompt: after a request, offer a code scoped to the brand's verified organisation (if linked).
-  const requested = o.request?.status === "requested" || o.request?.status === "approved";
+  const pendingRequest = o.request && isPendingRequest(o.request.status) ? o.request : null;
+  const requested = Boolean(pendingRequest) || o.request?.status === "approved";
+  const messages = pendingRequest
+    ? await listRequestMessagesForCreator(db, { userId: user.userId, requestId: pendingRequest.id })
+    : [];
+  const turnaround = decisionTurnaroundLabel(o.decisionDays);
   const org = requested ? await verifiedOrgForOpportunity(db, o.id) : null;
   const sharing = org ? await sharingSummary(db, user.userId) : null;
   const unlocking = org ? await hasValidConsent(db, user.userId, CONSENT_KEYS.passportUnlock) : false;
   const notice = typeof q.notice === "string" ? NOTICES[q.notice] : undefined;
+  const problem = typeof q.notice === "string" ? PROBLEMS[q.notice] : undefined;
 
   return (
     <CreatorShell>
@@ -77,6 +92,10 @@ export default async function OpportunityPage({ params, searchParams }: PageProp
         <Alert tone="success" className="mb-6">
           {notice}
         </Alert>
+      ) : problem ? (
+        <Alert tone="danger" className="mb-6">
+          {problem}
+        </Alert>
       ) : null}
 
       <div className="flex max-w-2xl flex-col gap-8">
@@ -88,21 +107,53 @@ export default async function OpportunityPage({ params, searchParams }: PageProp
           <ListRow label="Creator Points" value={costLabel(o.pointsCost)} />
           <ListRow label="Places left" value={String(o.seatsLeft)} />
           <ListRow label="Requests close" value={fullDate.format(o.closesAt)} />
+          {turnaround ? <ListRow label="Decisions" value={turnaround} /> : null}
         </ListGroup>
+        {!requested ? <SaveToggle opportunityId={o.id} saved={o.saved} /> : null}
 
-        {o.request?.status === "requested" ? (
+        {pendingRequest ? (
           <div className="flex flex-col gap-4">
             <ListGroup
               id="your-request"
               label="Your request"
               footer="The partnerships team reviews requests. If it isn't approved, or the opportunity closes first, your points come back."
             >
-              <ListRow label="Status" value="Decision pending" />
-              <ListRow label="Requested" value={fullDate.format(o.request.requestedAt)} />
-              {o.request.note ? <ListRow label="Your note" detail={o.request.note} /> : null}
-              <ListRow label="Points held" value={costLabel(o.request.pointsHeld)} />
+              <ListRow
+                label="Status"
+                value={requestBadge({ status: pendingRequest.status, completedAt: null }).label}
+              />
+              <ListRow label="Requested" value={fullDate.format(pendingRequest.requestedAt)} />
+              {pendingRequest.reviewStartedAt ? (
+                <ListRow label="Review started" value={fullDate.format(pendingRequest.reviewStartedAt)} />
+              ) : null}
+              {turnaround ? <ListRow label="Decisions" value={turnaround} /> : null}
+              {pendingRequest.note ? <ListRow label="Your note" detail={pendingRequest.note} /> : null}
+              <ListRow label="Points held" value={costLabel(pendingRequest.pointsHeld)} />
             </ListGroup>
-            <CancelRequestForm requestId={o.request.id} opportunityId={o.id} />
+            {messages.length ? (
+              <ListGroup id="messages" label="Messages with the partnerships team">
+                {messages.map((m) => (
+                  <ListRow
+                    key={m.id}
+                    label={m.author === "desk" ? "Partnerships team asked" : "You replied"}
+                    value={fullDate.format(m.createdAt)}
+                    detail={<span className="whitespace-pre-line">{m.body}</span>}
+                  />
+                ))}
+              </ListGroup>
+            ) : null}
+            {pendingRequest.status === "needs_info" ? (
+              <section aria-labelledby="reply-heading" className="flex flex-col gap-3">
+                <h2 id="reply-heading" className="text-title-3 font-semibold tracking-tight">
+                  Reply to the partnerships team
+                </h2>
+                <p className="text-subhead text-ink-muted">
+                  Your points stay held while you reply. Your request goes back into review once you send it.
+                </p>
+                <ReplyToRequestForm requestId={pendingRequest.id} opportunityId={o.id} />
+              </section>
+            ) : null}
+            <CancelRequestForm requestId={pendingRequest.id} opportunityId={o.id} />
           </div>
         ) : o.request?.status === "approved" ? (
           <ListGroup id="your-request" label="Your request">

@@ -18,6 +18,8 @@ function view(n: number, over: Partial<CreatorOpportunityView> = {}): CreatorOpp
     opensAt: new Date(Date.UTC(2026, 8, n)),
     closesAt: new Date(Date.UTC(2027, 0, 30 - n)),
     isSample: true,
+    decisionDays: null,
+    saved: false,
     availability: "open" as CreatorAvailability,
     request: null,
     ...over,

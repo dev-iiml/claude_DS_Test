@@ -10,7 +10,8 @@ import {
   providerRequests,
   users,
 } from "@/db/schema";
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
+import { CONSENT_KEYS } from "@/modules/consent/domain";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import { findGstRegistrationsForUser } from "@/modules/creator-profile/gst-registration";
 import { saveAboutStep, saveBusinessStep, saveProfileStep } from "@/modules/creator-profile/onboarding-service";
 import { aboutStepSchema, businessStepSchema, profileStepSchema } from "@/modules/creator-profile/schemas";
@@ -27,7 +28,7 @@ const { db } = connectTestDb();
 const notifications = new MockNotificationProvider();
 const identityLookup = new MockIdentityLookupProvider();
 const taxRegistry = new MockTaxRegistrationProvider();
-const PREFILL_CONSENT = CONSENT_DEFINITION_SEEDS[1].id;
+const PREFILL_CONSENT = currentDefinitionSeed(CONSENT_KEYS.identityPrefill)!.id;
 
 let seq = 0;
 /** A unique fictional mobile whose last digit drives the mock providers. */

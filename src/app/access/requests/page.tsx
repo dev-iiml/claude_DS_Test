@@ -5,6 +5,7 @@ import { EmptyState, ListGroup, ListRow, PageHeader, StatusBadge } from "@/compo
 import { Button } from "@/components/ui/button";
 import { getDb } from "@/db";
 import { listRequestsForCreator } from "@/modules/access";
+import { isPendingRequest } from "@/modules/access/domain";
 
 import { requireMember } from "../../_lib/member";
 import { CreatorShell } from "../../_components/creator-shell";
@@ -17,9 +18,12 @@ export const metadata: Metadata = { title: "My requests" };
 export default async function MyRequestsPage() {
   const { user } = await requireMember();
   const requests = await listRequestsForCreator(getDb(), user.userId);
-  const active = requests.filter(isActiveRequest);
+  // A question waiting for the creator's reply comes first.
+  const active = requests
+    .filter(isActiveRequest)
+    .sort((a, b) => Number(b.status === "needs_info") - Number(a.status === "needs_info"));
   const history = requests.filter((r) => !isActiveRequest(r));
-  const pending = requests.filter((r) => r.status === "requested").length;
+  const pending = requests.filter((r) => isPendingRequest(r.status)).length;
 
   const row = (r: (typeof requests)[number]) => {
     const badge = requestBadge(r);
@@ -30,7 +34,7 @@ export default async function MyRequestsPage() {
         href={`/access/${r.opportunityId}`}
         label={r.title}
         detail={`${r.brandName} · requested ${dayMonth.format(r.requestedAt)}${
-          r.status === "requested" && r.pointsHeld > 0 ? ` · ${r.pointsHeld} points held` : ""
+          isPendingRequest(r.status) && r.pointsHeld > 0 ? ` · ${r.pointsHeld} points held` : ""
         }${when && !isActiveRequest(r) ? ` · ${fullDate.format(when)}` : ""}`}
         accessory={<StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>}
       />
