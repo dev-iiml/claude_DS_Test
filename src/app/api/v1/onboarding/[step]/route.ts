@@ -19,8 +19,10 @@ import { toApiError } from "../../_lib/errors";
 import { ApiError, noContent, readJson, route } from "../../_lib/http";
 
 /**
- * Saves one profile section. While the profile is a draft this follows
- * onboarding order; once completed it edits the Passport (same validation).
+ * Saves one profile section. While the profile is a draft, about → profile →
+ * business follow sign-up order; `interests` is optional (not a sign-up step)
+ * and can be saved at any time once the profile exists. Once completed it edits
+ * the Passport (same validation).
  */
 export const PUT = route<RouteContext<"/api/v1/onboarding/[step]">>("onboarding.step", async (request, ctx) => {
   const user = await requireApiCreator(request);

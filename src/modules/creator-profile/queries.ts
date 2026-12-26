@@ -66,6 +66,19 @@ export async function getOnboardingState(db: DbExecutor, userId: string): Promis
 }
 
 /** Verified mobile (masked) for display, or null. */
+/**
+ * Whether the creator has answered the optional professional-interests question at all (even "none"). Interests
+ * are no longer a sign-up step; Access and Home ask until this is true.
+ */
+export async function hasAnsweredInterests(db: DbExecutor, creatorId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: creatorPreferences.creatorId })
+    .from(creatorPreferences)
+    .where(eq(creatorPreferences.creatorId, creatorId))
+    .limit(1);
+  return Boolean(row);
+}
+
 export async function getMobileStatus(db: DbExecutor, userId: string): Promise<{ maskedMobile: string } | null> {
   const [u] = await db
     .select({ mobile: users.mobile, verifiedAt: users.mobileVerifiedAt })

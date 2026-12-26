@@ -4,17 +4,13 @@ import postgres from "postgres";
 import { E2E_PASSWORD, signIn, signUp, uniqueEmail, uniqueMobile } from "./helpers";
 
 test.describe("Cohort A0 creator journey", () => {
-  test("sign up → six-step onboarding → dashboard @mobile", async ({ page }) => {
+  test("sign up → three-step onboarding → dashboard @mobile", async ({ page }) => {
     const email = uniqueEmail("journey");
     await signUp(page, email);
 
-    // Step 1 — Welcome
-    await expect(page.getByRole("heading", { level: 1, name: "Welcome to CreatorCo" })).toBeVisible();
-    await expect(page.getByText("Step 1 of 6")).toBeVisible();
-    await page.getByRole("link", { name: "Begin" }).click();
-
-    // Step 2 — About you (server-side validation first)
-    await expect(page).toHaveURL(/\/onboarding\/about$/);
+    // Step 1 — You and your work (server-side validation first)
+    await expect(page.getByRole("heading", { level: 1, name: "You and your work" })).toBeVisible();
+    await expect(page.getByText("Step 1 of 3")).toBeVisible();
     await page.getByRole("button", { name: "Save and continue" }).click();
     await expect(page.locator("main").getByRole("alert").first()).toContainText("Please check the highlighted fields");
     await expect(page.getByText("Choose at least one language.")).toBeVisible();
@@ -48,10 +44,8 @@ test.describe("Cohort A0 creator journey", () => {
     await page.getByLabel("Other language").fill("Konkani");
     await page.getByRole("button", { name: "Add" }).click();
     await expect(page.getByRole("button", { name: "Remove Konkani" })).toBeVisible();
-    await page.getByRole("button", { name: "Save and continue" }).click();
 
-    // Step 3 — Creator profile: up to three categories, one main
-    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    // Same screen — your creator work: up to three categories, one main
     await page.getByLabel("Primary creator handle").fill("@riya.frames.e2e");
     const cats = page.getByRole("group", { name: "Categories" });
     await cats.getByRole("checkbox", { name: "Photography & film", exact: true }).check();
@@ -66,8 +60,9 @@ test.describe("Cohort A0 creator journey", () => {
     await page.getByLabel("YouTube handle").fill("RiyaFramesTV");
     await page.getByRole("button", { name: "Save and continue" }).click();
 
-    // Step 4 — Business status: GST lookup by PAN prefills GSTIN and legal form
+    // Step 2 — Business and consent: GST lookup by PAN prefills GSTIN and legal form
     await expect(page).toHaveURL(/\/onboarding\/business$/);
+    await expect(page.getByText("Step 2 of 3")).toBeVisible();
     await expect(page.getByLabel("GSTIN")).toHaveCount(0);
     await page.getByRole("button", { name: "Find my GST registrations" }).click();
     const found = page.getByRole("list", { name: "GST registrations found" });
@@ -77,44 +72,32 @@ test.describe("Cohort A0 creator journey", () => {
     await expect(page.getByLabel("Sole proprietor")).toBeChecked();
     await expect(page.getByLabel("GSTIN")).toHaveValue(/^27[A-Z]{5}\d{4}[A-Z]1Z[0-9A-Z]$/);
     const lookedUpGstin = await page.getByLabel("GSTIN").inputValue();
-    await page.getByRole("button", { name: "Save and continue" }).click();
 
-    // Step 5 — Interests
-    await expect(page).toHaveURL(/\/onboarding\/interests$/);
-    await page.getByRole("switch", { name: /PR packages/ }).check();
-    await page
-      .getByRole("group", { name: "PR categories" })
-      .getByRole("checkbox", { name: "Photography & film" })
-      .check();
-    await page
-      .getByRole("group", { name: /Brand categories/ })
-      .getByRole("checkbox", { name: "Travel" })
-      .check();
-    await page.getByRole("switch", { name: /travel and event/i }).check();
-    await page.getByRole("button", { name: "Save and continue" }).click();
-
-    // Step 6 — Versioned consent
-    await expect(page).toHaveURL(/\/onboarding\/consent$/);
+    // Same screen — the versioned Creator Profile consent, with its own tick box.
     await expect(page.getByText("Version 1")).toBeVisible();
     await page.getByRole("button", { name: "Complete profile" }).click();
     await expect(page.getByText("Tick the box to give your consent.")).toBeVisible();
-    await page.getByRole("checkbox", { name: /I agree/ }).check();
+    await page.getByRole("checkbox", { name: /I agree to CreatorCo using my details/ }).check();
     await page.getByRole("button", { name: "Complete profile" }).click();
 
+    // Step 3 — Choose a goal (a member now); it shapes Home's next step, nothing is stored.
+    await expect(page).toHaveURL(/\/onboarding\/goal$/);
+    await expect(page.getByText("Step 3 of 3")).toBeVisible();
+    await page.getByRole("link", { name: /Find opportunities/ }).click();
+
     // Home
-    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page).toHaveURL(/\/dashboard\?welcome=1&goal=access$/);
+    await expect(
+      page.getByRole("region", { name: "Next step" }).getByRole("link", { name: /Browse Access/ }),
+    ).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: "Riya Frames" })).toBeVisible();
     const card = page.getByRole("figure", { name: /membership card for Riya Frames/ });
     await expect(card.getByText("@riya.frames.e2e")).toBeVisible();
     await expect(card.getByText(/^CC [0-9A-F]{4} [0-9A-F]{4}$/)).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: /Connect .+ to verify your creator activity|Connect a creator account/ }),
-    ).toBeVisible();
     await expect(page.getByText("Creator Status: Member")).toBeAttached();
-    await expect(page.getByRole("link", { name: "Check financial eligibility" })).toBeVisible();
-    // Welcome (500) + verified mobile (100) Creator Points.
-    // welcome 500 + verified mobile 100 + profile details 250
-    await expect(page.getByText(/850 points available · Preview with sample brands/)).toBeVisible();
+    await expect(page.getByRole("link", { name: /Check financial eligibility/ })).toBeVisible();
+    // welcome 500 + verified mobile 100; profile details (250) need the optional interests, asked in Access.
+    await expect(page.getByText(/600 points available · Preview with sample brands/)).toBeVisible();
     // Profile details and verification are separate states (no blended completion percentage).
     await expect(page.getByText("Profile created · Creator activity not verified yet")).toBeVisible();
     await expect(
@@ -127,6 +110,31 @@ test.describe("Cohort A0 creator journey", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     // No fake credit limit anywhere.
     await expect(page.locator("main")).not.toContainText("₹");
+    // Without the goal, Home's next step is the usual one.
+    await page.goto("/dashboard");
+    await expect(
+      page.getByRole("link", { name: /Connect .+ to verify your creator activity|Connect a creator account/ }),
+    ).toBeVisible();
+
+    // Interests are asked the first time Access opens, then Access says thanks.
+    await page.goto("/access");
+    await page.getByRole("link", { name: "Choose interests" }).click();
+    await expect(page).toHaveURL(/\/passport\/edit\/interests\?from=access$/);
+    await page.getByRole("switch", { name: /PR packages/ }).check();
+    await page
+      .getByRole("group", { name: "PR categories" })
+      .getByRole("checkbox", { name: "Photography & film" })
+      .check();
+    await page
+      .getByRole("group", { name: /Brand categories/ })
+      .getByRole("checkbox", { name: "Travel" })
+      .check();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).toHaveURL(/\/access\?notice=interests$/);
+    await expect(page.getByText("Your interests were saved.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Choose interests" })).toHaveCount(0);
+    await page.goto("/dashboard");
+    await expect(page.getByText(/850 points available · Preview with sample brands/)).toBeVisible();
 
     // Persisted state, checked directly in the database.
     const sql = postgres(process.env.E2E_DATABASE_URL!, { max: 1 });
@@ -164,7 +172,9 @@ test.describe("Cohort A0 creator journey", () => {
     await expect(page).toHaveURL(/\/login$/);
     await signIn(page, email, E2E_PASSWORD);
     await expect(page).toHaveURL(/\/dashboard$/);
-    await page.goto("/onboarding/about");
+    await page.goto("/onboarding/you");
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/onboarding/about"); // an old step link
     await expect(page).toHaveURL(/\/dashboard$/);
   });
 
@@ -172,17 +182,17 @@ test.describe("Cohort A0 creator journey", () => {
     // Seeded draft creator has completed "about" and "profile".
     await signIn(page, "naina.kapoor@creators.creatorco.test");
     await expect(page).toHaveURL(/\/onboarding\/business$/);
-    await page.goto("/onboarding/consent");
+    await page.goto("/onboarding/consent"); // an old step link
     await expect(page).toHaveURL(/\/onboarding\/business$/);
-    // Earlier steps keep saved values.
-    await page.goto("/onboarding/about");
+    // The earlier step keeps saved values.
+    await page.goto("/onboarding/you");
     await expect(page.getByLabel("Display name")).toHaveValue("Naina Style Notes");
   });
 
   test("a typed GSTIN is validated as you type and checked against the registry", async ({ page }) => {
     await signIn(page, "naina.kapoor@creators.creatorco.test");
     await expect(page).toHaveURL(/\/onboarding\/business$/);
-    await expect(page.getByText(/Verify your mobile in About you/)).toBeVisible();
+    await expect(page.getByText(/Verify your mobile in step 1/)).toBeVisible();
     await page.getByLabel("Individual creator").check();
     await page.getByLabel("Registered for GST", { exact: true }).check();
     const gstin = page.getByLabel("GSTIN");
@@ -197,7 +207,7 @@ test.describe("Cohort A0 creator journey", () => {
 
     await gstin.fill("27AAPFU0939F9ZN"); // valid format, mock registry reports it cancelled
     await expect(page.getByRole("status", { name: "GST registry result" })).toContainText("Cancelled");
-    await page.getByRole("button", { name: "Save and continue" }).click();
+    await page.getByRole("button", { name: "Complete profile" }).click();
     await expect(page.getByText(/This GSTIN is cancelled/).first()).toBeVisible();
 
     await gstin.fill("27aapfu0939f1zv");

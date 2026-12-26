@@ -34,11 +34,16 @@ export const PROFILE_STATUSES = ["draft", "completed", "paused", "suspended"] as
 export type ProfileStatus = (typeof PROFILE_STATUSES)[number];
 
 /**
- * Persisted onboarding steps, in order. "welcome" is presentational and is not
- * persisted; the profile row is created when "about" is first saved.
+ * Membership steps, in order; the profile row is created when "about" is first
+ * saved. Shorter sign-up (Dec 2026, Aman): professional interests are no longer
+ * a sign-up step — they're optional and asked the first time the creator opens
+ * Access. The Cohort A0 business check stays before membership.
  */
-export const ONBOARDING_STEPS = ["about", "profile", "business", "interests", "consent"] as const;
+export const ONBOARDING_STEPS = ["about", "profile", "business", "consent"] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
+/** Profile sections a creator can save: the membership steps plus the optional interests. */
+export type ProfileSection = OnboardingStep | "interests";
 
 export const DEFAULT_COUNTRY = "IN";
 

@@ -1,24 +1,8 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { getDb } from "@/db";
+import { resumePath } from "../_lib/context";
 
-import { loadOnboardingStep } from "../_lib/context";
-import { aboutFormProps } from "../_lib/form-props";
-import { OnboardingFrame } from "../_lib/frame";
-import { AboutForm } from "./about-form";
-
-export const metadata: Metadata = { title: "About you" };
-
-export default async function AboutStep() {
-  const { user, ...state } = await loadOnboardingStep("about");
-  const props = await aboutFormProps(getDb(), user.userId, state);
-  return (
-    <OnboardingFrame
-      step="about"
-      title="About you"
-      description="Your legal name stays private to CreatorCo. Your display name is how you appear across the network."
-    >
-      <AboutForm {...props} />
-    </OnboardingFrame>
-  );
+/** Old sign-up screen (before the 3-step sign-up): send the creator to where they resume. */
+export default async function LegacyOnboardingStep() {
+  redirect(await resumePath());
 }

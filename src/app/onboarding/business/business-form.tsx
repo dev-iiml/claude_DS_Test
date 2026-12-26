@@ -14,7 +14,8 @@ import { explainGstin } from "@/modules/creator-profile/gstin";
 
 import { updateBusinessAction } from "@/app/passport/actions";
 
-import { saveBusinessAction } from "../actions";
+import { saveBusinessAndJoinAction } from "../actions";
+import { CreatorProfileConsent, type ProfileConsentDefinition } from "../_lib/consent-block";
 import { findGstRegistrationsAction, verifyGstinAction } from "../identity-actions";
 import { textValue } from "../_lib/form-values";
 
@@ -63,14 +64,16 @@ function RegistrationDetails({ r }: { r: GstRegistrationView }) {
 }
 
 export function BusinessForm({
-  mode = "onboarding",
+  mode = "passport",
+  consent = null,
   legalForms,
   gstStatuses,
   saved,
   lookupAvailable,
 }: {
-  /** `passport` saves edits to a completed profile. */
-  mode?: "onboarding" | "passport";
+  /** `passport` edits a completed profile; `join` is sign-up's "Business and consent" (needs `consent`). */
+  mode?: "passport" | "join";
+  consent?: ProfileConsentDefinition | null;
   legalForms: LegalFormOption[];
   gstStatuses: { value: string; label: string }[];
   saved: {
@@ -83,10 +86,15 @@ export function BusinessForm({
   lookupAvailable: boolean;
 }) {
   const [state, action] = useActionState(
-    mode === "passport" ? updateBusinessAction : saveBusinessAction,
+    mode === "join" ? saveBusinessAndJoinAction : updateBusinessAction,
     initialFormState,
   );
   const e = state.fieldErrors ?? {};
+  // React resets a form after its action returns. Controlled radios whose state didn't change would then show as
+  // unchecked while still "selected" here (and be left out of the next submit), so the form is remounted for each
+  // new result and renders from state again.
+  const [formKey, setFormKey] = useState({ state, n: 0 });
+  if (formKey.state !== state) setFormKey({ state, n: formKey.n + 1 });
   const [gstStatus, setGstStatus] = useState(() => textValue(state, "gstStatus", saved.gstStatus));
   const [legalForm, setLegalForm] = useState(() => textValue(state, "legalForm", saved.legalForm));
   const [gstin, setGstin] = useState(saved.gstin ?? "");
@@ -142,7 +150,7 @@ export function BusinessForm({
   const reg = currentVerification?.registration ?? null;
 
   return (
-    <form action={action} className="flex flex-col gap-9" noValidate>
+    <form key={formKey.n} action={action} className="flex flex-col gap-9" noValidate>
       <FormMessage state={state} />
 
       {/* GST lookup by PAN (via verified mobile) */}
@@ -167,10 +175,10 @@ export function BusinessForm({
         ) : (
           <p className="text-sm text-ink-muted">
             <Link
-              href={mode === "passport" ? "/passport/edit/about" : "/onboarding/about"}
+              href={mode === "passport" ? "/passport/edit/about" : "/onboarding/you"}
               className="text-gold underline underline-offset-4"
             >
-              Verify your mobile in About you
+              {mode === "passport" ? "Verify your mobile in About you" : "Verify your mobile in step 1"}
             </Link>{" "}
             to look this up automatically — or fill in the form below.
           </p>
@@ -361,8 +369,16 @@ export function BusinessForm({
         </Alert>
       ) : null}
 
+      {mode === "join" && consent ? <CreatorProfileConsent definition={consent} errors={e.agree} /> : null}
+
       <FormFooter>
-        <SubmitButton size="lg">{mode === "passport" ? "Save changes" : "Save and continue"}</SubmitButton>
+        {mode === "join" ? (
+          <SubmitButton size="lg" pendingLabel="Completing your profile…">
+            Complete profile
+          </SubmitButton>
+        ) : (
+          <SubmitButton size="lg">Save changes</SubmitButton>
+        )}
       </FormFooter>
     </form>
   );

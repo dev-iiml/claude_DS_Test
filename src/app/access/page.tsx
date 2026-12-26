@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { CreatorStatusBadge, EmptyState, PageHeader, StatusBadge } from "@/components/creatorco";
 import { getDb } from "@/db";
 import { listOpportunitiesForCreator, listRequestsForCreator } from "@/modules/access";
+import { hasAnsweredInterests } from "@/modules/creator-profile/queries";
 import {
   ACCESS_SHOW,
   ACCESS_SHOW_LABELS,
@@ -14,6 +15,7 @@ import {
 } from "@/modules/access/browse";
 import { OPPORTUNITY_KINDS } from "@/modules/access/domain";
 import { firstParam } from "@/modules/passport/activity-query";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/select";
@@ -32,13 +34,15 @@ export const metadata: Metadata = { title: "Access" };
 export default async function AccessPage({ searchParams }: PageProps<"/access">) {
   const { user, passport } = await requireMember();
   const db = getDb();
-  const [all, requests, points] = await Promise.all([
+  const [all, requests, points, answeredInterests] = await Promise.all([
     listOpportunitiesForCreator(db, { userId: user.userId, creatorId: passport.creatorId }),
     listRequestsForCreator(db, user.userId),
     getPointsSummary(db, passport.creatorId, 0),
+    hasAnsweredInterests(db, passport.creatorId),
   ]);
 
   const raw = await searchParams;
+  const interestsNotice = firstParam(raw.notice) === "interests";
   const b = accessBrowseSchema.parse({
     q: firstParam(raw.q) || undefined,
     kind: firstParam(raw.kind) || undefined,
@@ -91,6 +95,19 @@ export default async function AccessPage({ searchParams }: PageProps<"/access">)
           <CreatorStatusBadge tier={passport.tier} />
         </Link>
       </div>
+
+      {interestsNotice ? (
+        <Alert tone="success" className="mb-5">
+          Your interests were saved.
+        </Alert>
+      ) : !answeredInterests ? (
+        <Alert tone="info" title="What interests you?" className="mb-5">
+          Optional. Tell us the brand programmes and experiences you&apos;d like, so we can show what fits.{" "}
+          <Link href="/passport/edit/interests?from=access" className="text-gold underline underline-offset-2">
+            Choose interests
+          </Link>
+        </Alert>
+      ) : null}
 
       <form
         method="get"

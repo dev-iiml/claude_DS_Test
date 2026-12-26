@@ -34,15 +34,20 @@ brand portfolio features `pg-0.3.0` (18), the Verified Creator Passport — a pu
 public / unlocked / hidden tiers, access codes, verified brand organisations (`brand_member` role, `/brands`, four-eyes
 desk), passport bands `ppb-0.1.0` (19), plus API v1 for future native apps.
 
-iPhone-first, step 1 (after Stage 19): four tabs — Home, Passport, Access, Account (Aman kept "Access"; the visible rename to
-Opportunities was reverted). Home is an action queue (`dashboard/_lib/queue.ts`: needs your
-attention → in progress → next step). Passport and Access use route section links (`_components/section-nav.tsx`),
-My requests is its own list (`/access/requests`), and brand work is details → evidence → review and send
+iPhone-first, step 1 (after Stage 19): four tabs — Home, Passport, Access, Account (Aman kept "Access"; the visible
+rename to Opportunities was reverted). Home is an action queue (`dashboard/_lib/queue.ts`: needs your attention → in
+progress → next step). Passport and Access use route section links (`_components/section-nav.tsx`), My requests is its
+own list (`/access/requests`), and brand work is details → evidence → review and send
 (`/passport/brand-work/[id]/review`).
 
 Passport sharing drafts (Dec 2026, `public-passport/drafts.ts` + `draft-service.ts`): first time Visibility → Preview →
 Publish; once live, changes to what the page shows wait in ONE draft (`public_passport_drafts`) for "Publish changes",
 except anything that shows less, which applies at once. Live + one draft, no history (Aman).
+
+Shorter sign-up (Dec 2026, Aman): You and your work → Business and consent (Cohort A0 check before membership; the
+Creator Profile consent completes it) → Choose a goal (shapes Home's next step on that visit; nothing stored).
+Professional interests are no longer a sign-up step (`ONBOARDING_STEPS` = about, profile, business, consent); Access
+asks for them the first time.
 
 ## Implementation conventions (established in Stages 00–04)
 
@@ -173,4 +178,6 @@ except anything that shows less, which applies at once. Live + one draft, no his
   update tiers/bio/photo/private-totals directly): not live → saved; live → reductions applied at once, the rest kept
   in the draft. A draft row exists only while the page is live; offline folds it in; `public_passport_content`
   erasure deletes it. Owner previews of a draft go through `previewFor`/`ownerPreviewMaterial` with the draft content.
+- Forms that use `useActionState` with controlled choices remount the `<form>` per result (`key`) — React resets a
+  form after its action, which would otherwise leave controlled radios/chips looking unchecked.
 - Before handing off, run `npm run check`, then `npm run build && npm run test:e2e`.

@@ -722,7 +722,7 @@ The API and shared pure modules are documented in [`docs/API.md`](./docs/API.md)
 - **E2E for Stages 05–07** covers the Passport connect/cancel/disconnect/edit flows,
   appearance switching, the iPhone tab-bar layout and the API v1 contract (`e2e/api.spec.ts`).
 - **E2E** (`e2e`, Playwright against a production build):
-  - the full sign-up → six-step onboarding → dashboard journey on desktop and mobile;
+  - the full sign-up → three-step onboarding (you and your work → business and consent → choose a goal) → dashboard journey on desktop and mobile;
   - the GST conditional field and GSTIN validation;
   - persisted DB state;
   - route protection, creator → `/admin` 404, risk_admin access, auth-page bounce and open-redirect protection.

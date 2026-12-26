@@ -19,7 +19,7 @@ import { SELF_DECLARED_PROVIDER } from "@/modules/social-data/domain";
 import { resolveProvider } from "@/modules/integrations/router";
 import type { TaxRegistrationProvider } from "@/providers/tax-registration/types";
 
-import type { OnboardingStep } from "./domain";
+import type { OnboardingStep, ProfileSection } from "./domain";
 import { constitutionToLegalForm, gstinSourceFor, storeGstRegistration } from "./gst-registration";
 import {
   advanceProgress,
@@ -87,7 +87,7 @@ async function auditStep(
   db: DbExecutor,
   userId: string,
   profileId: string,
-  step: OnboardingStep,
+  step: ProfileSection,
   mode: EditMode = "onboarding",
 ) {
   await recordAuditEvent(db, {
@@ -373,8 +373,12 @@ export async function saveBusinessStep(
   });
 }
 
-// --- Step 5: Professional interests ------------------------------------------------
+// --- Professional interests (optional; not a sign-up step) ------------------------
 
+/**
+ * Optional at any point once the profile exists — during sign-up (API clients),
+ * from Access the first time, or from the Passport. Never changes sign-up progress.
+ */
 export async function saveInterestsStep(
   db: Database,
   userId: string,
@@ -384,7 +388,9 @@ export async function saveInterestsStep(
   const mode = opts.mode ?? "onboarding";
   await db.transaction(async (tx) => {
     const profile = await findProfile(tx, userId);
-    assertEditable(profile, "interests", mode);
+    if (!profile) throw new OnboardingError("profile_missing");
+    if (mode === "passport" && profile.profileStatus !== "completed") throw new OnboardingError("step_locked");
+    if (mode === "onboarding" && profile.profileStatus !== "draft") throw new OnboardingError("already_completed");
 
     const requested = [...new Set([...input.preferredCategories, ...input.brandInterests])];
     const known = await activeCodes(tx, creatorCategories, requested);
@@ -404,16 +410,11 @@ export async function saveInterestsStep(
       .values({ creatorId: profile.id, ...values })
       .onConflictDoUpdate({ target: creatorPreferences.creatorId, set: values });
 
-    await tx
-      .update(creatorProfiles)
-      .set({ lastCompletedStep: progressFor(mode, profile.lastCompletedStep, "interests") })
-      .where(eq(creatorProfiles.id, profile.id));
-
     await auditStep(tx, userId, profile.id, "interests", mode);
   });
 }
 
-// --- Step 6: Consent + completion ---------------------------------------------------
+// --- Last step: Consent + completion ---------------------------------------------------
 
 /**
  * Grants the versioned Creator Profile consent and completes onboarding,

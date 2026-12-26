@@ -8,7 +8,6 @@ import { initialFormState } from "@/lib/forms";
 
 import { updateInterestsAction } from "@/app/passport/actions";
 
-import { saveInterestsAction } from "../actions";
 import { boolValue, listValue } from "../_lib/form-values";
 
 interface Saved {
@@ -19,19 +18,16 @@ interface Saved {
 }
 
 export function InterestsForm({
-  mode = "onboarding",
   categories,
   saved,
+  from,
 }: {
-  /** `passport` saves edits to a completed profile. */
-  mode?: "onboarding" | "passport";
   categories: { code: string; label: string }[];
   saved: Saved | null;
+  /** Where the creator came from, to return there after saving (Access asks for interests the first time). */
+  from?: "access" | null;
 }) {
-  const [state, action] = useActionState(
-    mode === "passport" ? updateInterestsAction : saveInterestsAction,
-    initialFormState,
-  );
+  const [state, action] = useActionState(updateInterestsAction, initialFormState);
   const e = state.fieldErrors ?? {};
   const [pr, setPr] = useState(() => boolValue(state, "prInterest", saved?.prInterest));
   const prCategories = listValue(state, "preferredCategories", saved?.preferredCategories);
@@ -40,6 +36,7 @@ export function InterestsForm({
   return (
     <form action={action} className="flex flex-col gap-9" noValidate>
       <FormMessage state={state} />
+      {from ? <input type="hidden" name="from" value={from} /> : null}
 
       <ChoiceFieldset id="pr" legend="PR and product seeding" errors={e.prInterest}>
         <div className="rounded-lg bg-surface px-4 ring-1 ring-line ring-inset">
@@ -94,7 +91,7 @@ export function InterestsForm({
       </ChoiceFieldset>
 
       <FormFooter>
-        <SubmitButton size="lg">{mode === "passport" ? "Save changes" : "Save and continue"}</SubmitButton>
+        <SubmitButton size="lg">Save changes</SubmitButton>
       </FormFooter>
     </form>
   );

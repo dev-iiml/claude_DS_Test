@@ -135,4 +135,28 @@ describe("Home queue", () => {
     });
     expect(closed.inProgress).toHaveLength(0);
   });
+
+  it("the first goal picked at sign-up shapes the next step on that visit only", () => {
+    const notConnected = { ...empty.setup, connected: false, declared: { code: "instagram", label: "Instagram" } };
+    expect(buildHomeQueue({ ...empty, goal: "access" }).nextStep?.href).toBe("/access");
+    expect(buildHomeQueue({ ...empty, goal: "work" }).nextStep?.href).toBe("/passport/brand-work/new");
+    expect(buildHomeQueue({ ...empty, setup: notConnected, goal: "work" }).nextStep?.label).toBe(
+      "Connect Instagram to verify your creator activity",
+    );
+    expect(buildHomeQueue({ ...empty, goal: "finance" }).nextStep?.href).toBe("/eligibility");
+    // A check already exists: no nudge to start another.
+    const open = { id: "c2", status: "draft" as const, updatedAt: t("21") };
+    expect(buildHomeQueue({ ...empty, openCheck: open, goal: "finance" }).nextStep).toBeNull();
+    expect(buildHomeQueue({ ...empty, goal: null }).nextStep).toBeNull();
+  });
+
+  it("optional interests are suggested last, never as missing details", () => {
+    const q = buildHomeQueue({ ...empty, setup: { ...empty.setup, interestsMissing: true } });
+    expect(q.nextStep).toMatchObject({ href: "/passport/edit/interests", label: "Tell us what interests you" });
+    const withDetails = buildHomeQueue({
+      ...empty,
+      setup: { ...empty.setup, missingDetails: ["City and state"], interestsMissing: true },
+    });
+    expect(withDetails.nextStep?.label).toBe("Add missing profile details");
+  });
 });
