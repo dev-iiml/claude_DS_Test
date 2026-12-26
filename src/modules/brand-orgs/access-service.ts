@@ -25,11 +25,20 @@ import { getMembership, type Membership } from "./org-service";
  */
 
 export type BrandReadiness =
-  { ok: true; membership: Membership } | { ok: false; reason: "no_org" | "not_verified" | "terms" };
+  { ok: true; membership: Membership } | { ok: false; reason: "no_org" | "not_verified" | "suspended" | "terms" };
+
+/** What a brand member is told when their organisation can't unlock yet (Passport page, brand API). */
+export const NOT_READY_MESSAGES: Record<Exclude<BrandReadiness, { ok: true }>["reason"], string> = {
+  no_org: "Your organisation needs to be verified by CreatorCo first.",
+  not_verified: "Your organisation needs to be verified by CreatorCo first.",
+  suspended: "Your organisation's access is suspended. Contact CreatorCo.",
+  terms: "Accept the brand terms in your organisation's account first.",
+};
 
 export async function brandReadiness(db: DbExecutor, userId: string): Promise<BrandReadiness> {
   const m = await getMembership(db, userId);
   if (!m) return { ok: false, reason: "no_org" };
+  if (m.orgStatus === "suspended") return { ok: false, reason: "suspended" };
   if (m.orgStatus !== "verified") return { ok: false, reason: "not_verified" };
   if (!m.termsAccepted) return { ok: false, reason: "terms" };
   return { ok: true, membership: m };
@@ -81,6 +90,12 @@ export async function orgUnlocksToday(db: DbExecutor, orgId: string, now: Date) 
   return Number(row?.n ?? 0);
 }
 
+/** Whether the organisation has used today's unlocks (a passport it already unlocked today still opens). */
+export async function orgQuotaUsed(db: DbExecutor, orgId: string, now: Date) {
+  // Sequential on purpose: `brandUnlock` calls this inside its transaction.
+  return (await orgUnlocksToday(db, orgId, now)) >= (await orgDailyQuota(db, orgId));
+}
+
 /**
  * Unlocks a passport for the member's organisation for today. Re-opening a
  * passport already unlocked today doesn't use quota. The organisation row is
@@ -95,7 +110,7 @@ export async function brandUnlock(
   if (!ready.ok)
     throw new BrandOrgError(
       ready.reason === "terms" ? "terms_required" : "not_verified",
-      ready.reason === "terms" ? "Accept the brand terms first." : "Your organisation isn't verified yet.",
+      NOT_READY_MESSAGES[ready.reason],
     );
   const orgId = ready.membership.orgId;
   return db.transaction(async (tx) => {
@@ -105,7 +120,7 @@ export async function brandUnlock(
     if (!(await orgMayUnlock(tx, { passport, orgId, now })))
       throw new BrandOrgError("forbidden", "This creator hasn't opened their Passport details to verified brands.");
     if (await brandUnlockActive(tx, { passport, orgId, now })) return { alreadyUnlocked: true };
-    if ((await orgUnlocksToday(tx, orgId, now)) >= (await orgDailyQuota(tx, orgId)))
+    if (await orgQuotaUsed(tx, orgId, now))
       throw new BrandOrgError("quota_exceeded", "Your organisation has used today's unlocks. Try again tomorrow.");
     await tx.insert(passportAccessLog).values({
       passportId: passport.id,
@@ -160,7 +175,7 @@ export async function discoverCreators(
   if (!(await isFeatureEnabled(db, "brand_discovery")))
     throw new BrandOrgError("feature_off", "Discovery isn't available.");
   const ready = await brandReadiness(db, input.userId);
-  if (!ready.ok) throw new BrandOrgError("not_verified", "Your organisation isn't verified yet.");
+  if (!ready.ok) throw new BrandOrgError("not_verified", NOT_READY_MESSAGES[ready.reason]);
   const candidates = await db
     .select()
     .from(publicPassports)

@@ -84,7 +84,11 @@ export default async function PublicPassportPage({ params, searchParams }: PageP
                 <h2 id="unlock-heading" className="text-title-3 font-semibold tracking-tight">
                   Unlock the details
                 </h2>
-                {viewer.brand?.ready && viewer.brand.mayUnlock ? (
+                {viewer.brand?.ready && viewer.brand.mayUnlock && viewer.brand.quotaUsed ? (
+                  <p className="text-subhead text-ink-muted">
+                    Your organisation has used today&apos;s unlocks. Try again tomorrow.
+                  </p>
+                ) : viewer.brand?.ready && viewer.brand.mayUnlock ? (
                   <BrandUnlockForm slug={passport.slug!} orgName={viewer.brand.orgName} />
                 ) : viewer.brand && !viewer.brand.ready ? (
                   <p className="text-subhead text-ink-muted">{viewer.brand.notReadyReason}</p>

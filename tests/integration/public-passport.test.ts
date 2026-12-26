@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   analyticsEvents,
   auditEvents,
+  brandDirectory,
+  brandOrgClaims,
   brandOrgs,
   creatorSocialAccounts,
   featureSwitches,
@@ -12,12 +14,23 @@ import {
   publicPassports,
   users,
 } from "@/db/schema";
-import { brandUnlock, discoverCreators, orgUnlocksToday } from "@/modules/brand-orgs/access-service";
+import {
+  brandReadiness,
+  brandUnlock,
+  discoverCreators,
+  orgQuotaUsed,
+  orgUnlocksToday,
+} from "@/modules/brand-orgs/access-service";
+import { requestClaim } from "@/modules/brand-orgs/claims-service";
+import { deskMessage } from "@/modules/brand-orgs/desk-messages";
 import { BrandOrgError } from "@/modules/brand-orgs/errors";
 import { completeBrandSignup, requestBrandEmailCode } from "@/modules/brand-orgs/signup-service";
 import {
   approveOrg,
+  decideClaim,
+  decideLogo,
   decideOrgAction,
+  getOrgForReview,
   proposeOrgAction,
   runCompanyLookup,
   setOrgQuota,
@@ -397,7 +410,13 @@ describe("brand organisations", () => {
     expect(log[0]).toMatchObject({ kind: "brand", orgVerified: true });
     expect(log[0]!.orgName).toContain("Lumen Test");
 
+    expect(await orgQuotaUsed(db, org.orgId, new Date())).toBe(false);
     await setOrgQuota(db, { staffId: org.staffA, orgId: org.orgId, quota: 1 });
+    expect(await orgQuotaUsed(db, org.orgId, new Date())).toBe(true);
+    await expect(setOrgQuota(db, { staffId: org.staffA, orgId: org.orgId, quota: 10_000 })).rejects.toMatchObject({
+      code: "invalid",
+      detail: "quota_range",
+    });
     const another = await published({ unlock: "code_holders_and_verified_brands" });
     await expect(
       brandUnlock(db, { userId: org.userId, passportId: another.passport.id, ipPseudonym: null }),
@@ -412,9 +431,10 @@ describe("brand organisations", () => {
       code: "four_eyes",
     });
     await decideOrgAction(db, { staffId: org.staffB, orgId: org.orgId, approve: true });
+    expect(await brandReadiness(db, org.userId)).toEqual({ ok: false, reason: "suspended" });
     await expect(
       brandUnlock(db, { userId: org.userId, passportId: p.passport.id, ipPseudonym: null }),
-    ).rejects.toBeInstanceOf(BrandOrgError);
+    ).rejects.toMatchObject({ code: "not_verified", message: expect.stringContaining("suspended") });
   });
 
   it("discovery is off by default and, when on, returns the public tier of discoverable passports only", async () => {
@@ -441,6 +461,80 @@ describe("brand organisations", () => {
     } finally {
       await db.update(featureSwitches).set({ enabled: false }).where(eq(featureSwitches.key, "brand_discovery"));
     }
+  });
+});
+
+describe("brand claims and logos", () => {
+  async function directoryBrand() {
+    const [d] = await db
+      .insert(brandDirectory)
+      .values({ canonicalName: `Claimable ${Date.now().toString(36)} ${++seq}`, industryCode: "beauty_personal_care" })
+      .returning({ id: brandDirectory.id });
+    return d!.id;
+  }
+  async function claimOf(orgId: string) {
+    const [c] = await db.select().from(brandOrgClaims).where(eq(brandOrgClaims.orgId, orgId));
+    return c!;
+  }
+
+  it("a brand another organisation holds can't be checked or approved, and the desk sees who holds it", async () => {
+    const directoryId = await directoryBrand();
+    const holder = await verifiedOrg();
+    await requestClaim(db, { userId: holder.userId, directoryId });
+    const held = await claimOf(holder.orgId);
+    await decideClaim(db, { staffId: holder.staffA, claimId: held.id, step: "verify" });
+    await decideClaim(db, { staffId: holder.staffB, claimId: held.id, step: "approve" });
+
+    const second = await verifiedOrg();
+    await requestClaim(db, { userId: second.userId, directoryId });
+    const c = await claimOf(second.orgId);
+    const review = await getOrgForReview(db, second.orgId);
+    expect(review!.claims[0]!.heldBy).toContain("Lumen Test");
+    await expect(decideClaim(db, { staffId: second.staffA, claimId: c.id, step: "verify" })).rejects.toMatchObject({
+      code: "wrong_state",
+      detail: "brand_held",
+    });
+    // A claim checked before the brand was taken still can't be approved.
+    await db
+      .update(brandOrgClaims)
+      .set({ status: "verified", verifiedBy: second.staffA })
+      .where(eq(brandOrgClaims.id, c.id));
+    await expect(decideClaim(db, { staffId: second.staffB, claimId: c.id, step: "approve" })).rejects.toMatchObject({
+      detail: "brand_held",
+    });
+    // Rejecting stays possible, and then nothing is shown as held.
+    await decideClaim(db, { staffId: second.staffB, claimId: c.id, step: "reject", reason: "other" });
+    expect((await getOrgForReview(db, second.orgId))!.claims[0]!.heldBy).toBeNull();
+  });
+
+  it("a logo is approved only after its claim, with a message the desk can name", async () => {
+    const directoryId = await directoryBrand();
+    const org = await verifiedOrg();
+    await requestClaim(db, { userId: org.userId, directoryId });
+    const c = await claimOf(org.orgId);
+    await db
+      .update(brandOrgClaims)
+      .set({
+        logoKey: `lg/${"a".repeat(32)}`,
+        logoMime: "image/png",
+        logoProvider: "mock",
+        logoScan: "clean",
+        logoStatus: "verified",
+        logoVerifiedBy: org.staffA,
+        logoLicenceAcceptedBy: org.userId,
+        logoLicenceAcceptedAt: new Date(),
+      })
+      .where(eq(brandOrgClaims.id, c.id));
+    const refusal = decideLogo(db, { staffId: org.staffB, claimId: c.id, step: "approve" });
+    await expect(refusal).rejects.toMatchObject({ code: "wrong_state", detail: "claim_not_approved" });
+    expect(deskMessage("claim_not_approved")).toMatch(/claim before its logo/);
+  });
+
+  it("the desk only shows its own fixed messages for a key in the URL", () => {
+    expect(deskMessage("brand_held")).toMatch(/already holds this brand/);
+    expect(deskMessage("constructor")).toBeUndefined();
+    expect(deskMessage("<script>")).toBeUndefined();
+    expect(deskMessage(undefined)).toBeUndefined();
   });
 });
 
