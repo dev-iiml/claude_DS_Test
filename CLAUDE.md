@@ -44,6 +44,18 @@ Passport sharing drafts (Dec 2026, `public-passport/drafts.ts` + `draft-service.
 Publish; once live, changes to what the page shows wait in ONE draft (`public_passport_drafts`) for "Publish changes",
 except anything that shows less, which applies at once. Live + one draft, no history (Aman).
 
+Aman's decisions of 27 Dec 2026: Next.js 16.5.3 (security release); Creator Profile consent **v2** (lists sign-up
+details and professional interests; existing members see "Review the updated … consent" on Home); a staff note is
+required to check a brand organisation whose register name differs; a wrongly held brand moves only after the claimant
+confirms an email at the brand's domain by code and two admins agree (`brand-orgs/transfer-service.ts`); Access **D3** —
+private Saved list, request states `in_review` / `needs_info` (desk question, creator reply; points stay held) and an
+optional desk-set "Usually decided within N days" (`access/review-service.ts`, `saved-service.ts`); **retention
+settings** in `/ops` (super admin proposes, second admin approves) with a 30-day **erasure window**: withdrawn social
+metrics and Professional Graph signals are out of use at once (`consent/erasure-window.ts`), folded into anonymised
+`graph_research_stats`, and deleted when the window ends (docs/RETENTION.md). Platform terms research:
+`claude/social-data-vendors-and-platform-terms.md` in the Project — Meta's Platform Terms bar using Platform Data for
+credit eligibility; open with counsel before any live social adapter feeds underwriting.
+
 Shorter sign-up (Dec 2026, Aman): You and your work → Business and consent (Cohort A0 check before membership; the
 Creator Profile consent completes it) → Choose a goal (shapes Home's next step on that visit; nothing stored).
 Professional interests are no longer a sign-up step (`ONBOARDING_STEPS` = about, profile, business, consent); Access
@@ -85,6 +97,10 @@ asks for them the first time.
   tied to a consent purpose must be added to that purpose's erasure scope.
 - Credit-related retention is expressed as a `RetentionHoldChecker`: holds defer erasure only; processing
   always stops at once.
+- Erasure window (Dec 2026): `WINDOWED_ERASURE_SCOPES` (social metrics, Professional Graph) wait
+  `retention_erasure_window_days` as a `scheduled` erasure. Anything that reads graph runs, Creator Status or social
+  snapshots must ignore rows stored at or before `outOfUseBefore(…)` (it covers held data too). Retention values are
+  `/ops` settings (`set_retention`, super admin + second admin), read with `retentionDays`; never hard-code one.
 - The `fin` schema is the regulated financial domain: only `modules/financial-eligibility`, `modules/underwriting`
   and `modules/lending` read or write it (partner API routes reach it only through `modules/lending`). It holds
   derived summaries, a keyed PAN fingerprint, and — user decision, Stage 09b — AA line items and vendor analytics
@@ -172,7 +188,9 @@ asks for them the first time.
   `FormFooter`; every tap target ≥ 44 px (`min-h-touch`/`h-touch`; inline links inside sentences excepted); no
   hover-only actions; collapse filters/advanced settings, never eligibility, costs, privacy consequences or errors.
   Section links are routes (`aria-current="page"`), not tabs. Status labels name real states only — a pending access
-  request is "Decision pending", a brand-work record still being scanned is "Checking documents". Home queue items come
+  request is "Decision pending" until the desk starts reviewing ("In review", or "Needs your reply" when the desk asked a
+  question), a brand-work record still being scanned is "Checking documents". A turnaround is shown only when the desk
+  set `decision_days`. Home queue items come
   from existing data; never invent a deadline.
 - Sharing drafts: the `public_passports` row is always the LIVE page. Content edits go through `changeContent` (never
   update tiers/bio/photo/private-totals directly): not live → saved; live → reductions applied at once, the rest kept

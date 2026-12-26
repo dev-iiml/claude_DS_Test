@@ -160,10 +160,11 @@ organisation and accepted brand terms; brand members only ever see bands the cre
 
 ### Analytics (Stage 15)
 
-| Endpoint        | Notes                                                                                                                                                                                                                                                      |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /events`  | A native app's screen view: `{ event: "offer_viewed" \| "access_opportunity_viewed", props }` (`{ simulated: boolean }` / `{ kind }`). Recorded only with the `product_analytics` consent → `202 { recorded }`. Other events and extra properties → `422`. |
-| `GET /consents` | Now also returns `serviceMeasurement`: the disclosure for essential, pseudonymous service measurement.                                                                                                                                                     |
+| Endpoint                            | Notes                                                                                                                                                                                                                                                                        |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /events`                      | A native app's screen view: `{ event: "offer_viewed" \| "access_opportunity_viewed", props }` (`{ simulated: boolean }` / `{ kind }`). Recorded only with the `product_analytics` consent → `202 { recorded }`. Other events and extra properties → `422`.                   |
+| `GET /consents`                     | Now also returns `serviceMeasurement`: the disclosure for essential, pseudonymous service measurement.                                                                                                                                                                       |
+| `DELETE /consents/{key}` (erasures) | Since Dec 2026 each erasure is `completed`, `deferred` (a retention hold) or `scheduled` with `eraseAfter` (social metrics and Professional Graph signals: out of use at once, deleted when the erasure window ends). `GET /consents` lists `scheduledErasures` per purpose. |
 
 Funnel events are otherwise recorded on the server; apps don't send them.
 

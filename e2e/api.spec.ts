@@ -162,9 +162,14 @@ test.describe("API v1", () => {
       data: { reason: "not_using" },
     });
     expect(withdrawn.status()).toBe(200);
+    // Out of use at once; deleted when the erasure window ends (`eraseAfter`).
     expect((await withdrawn.json()).erasures).toEqual([
-      { scope: "professional_graph", status: "completed", holdReasons: [] },
+      { scope: "professional_graph", status: "scheduled", holdReasons: [], eraseAfter: expect.any(String) },
     ]);
+    const after = await (await request.get("/api/v1/consents", { headers: bearer(token) })).json();
+    expect(
+      after.purposes.find((p: { key: string }) => p.key === "professional_analytics").scheduledErasures,
+    ).toMatchObject([{ scope: "professional_graph" }]);
     const again = await request.delete("/api/v1/consents/professional_analytics", { headers: bearer(token) });
     expect(again.status()).toBe(409);
   });

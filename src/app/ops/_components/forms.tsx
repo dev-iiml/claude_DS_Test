@@ -384,7 +384,7 @@ export function RetentionSettingForm({
       >
         {(a11y) => <Input {...a11y} name="days" inputMode="numeric" defaultValue={String(days)} className="max-w-32" />}
       </FormField>
-      <ReasonField state={state} placeholder="e.g. Counsel confirmed a 30-day erasure window" />
+      <ReasonField state={state} placeholder="e.g. Counsel confirmed this period" />
       <p className="text-footnote leading-snug text-ink-subtle">
         Takes effect only after a second admin approves — whether it keeps records longer or deletes them sooner.
       </p>
