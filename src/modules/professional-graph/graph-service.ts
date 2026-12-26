@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, lte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lte, ne } from "drizzle-orm";
 
 import type { Database } from "@/db/create-db";
 import {
@@ -13,6 +13,7 @@ import type { DbExecutor } from "@/db/types";
 import { describeError, logger } from "@/lib/logger";
 import { recordAuditEvent } from "@/modules/audit";
 import { CONSENT_KEYS, hasValidConsent } from "@/modules/consent";
+import { outOfUseBefore } from "@/modules/consent/erasure-window";
 import { refreshCreatorStatus } from "@/modules/creator-status/status-service";
 
 import type { GraphRunTrigger } from "./domain";
@@ -43,14 +44,19 @@ export async function loadEngineInput(db: DbExecutor, creatorId: string, asOf: s
   const declaredPlatforms = [...new Set(rows.filter((r) => r.declaredHandle !== null).map((r) => r.platform))];
   const connected = rows.filter((r) => r.connectionStatus === "connected");
 
+  // Metrics waiting to be deleted after a withdrawal are out of use (erasure window / retention hold).
+  const socialCutoff = connected.length ? await outOfUseBefore(db, { creatorId, scope: "social_account_data" }) : null;
   const snaps = connected.length
     ? await db
         .select()
         .from(creatorSocialSnapshots)
         .where(
-          inArray(
-            creatorSocialSnapshots.socialAccountId,
-            connected.map((c) => c.id),
+          and(
+            inArray(
+              creatorSocialSnapshots.socialAccountId,
+              connected.map((c) => c.id),
+            ),
+            socialCutoff ? gt(creatorSocialSnapshots.createdAt, socialCutoff) : undefined,
           ),
         )
         .orderBy(asc(creatorSocialSnapshots.capturedAt))
@@ -238,10 +244,17 @@ export interface StoredFeature {
 
 /** The latest run and its features, or null if none has been computed. */
 export async function getLatestProfessionalGraph(db: DbExecutor, creatorId: string) {
+  // Runs waiting to be deleted after a Professional analytics withdrawal are out of use.
+  const cutoff = await outOfUseBefore(db, { creatorId, scope: "professional_graph" });
   const [run] = await db
     .select()
     .from(professionalGraphRuns)
-    .where(eq(professionalGraphRuns.creatorId, creatorId))
+    .where(
+      and(
+        eq(professionalGraphRuns.creatorId, creatorId),
+        cutoff ? gt(professionalGraphRuns.createdAt, cutoff) : undefined,
+      ),
+    )
     .orderBy(desc(professionalGraphRuns.computedAt), desc(professionalGraphRuns.createdAt))
     .limit(1);
   if (!run) return null;

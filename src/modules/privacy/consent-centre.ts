@@ -31,6 +31,8 @@ export interface PurposeView {
   activeReceipt: ReceiptView | null;
   receipts: ReceiptView[];
   deferredErasures: { scope: string; holdReasons: string[]; requestedAt: Date }[];
+  /** Out of use, permanently deleted when the erasure window ends (Dec 2026). */
+  scheduledErasures: { scope: string; requestedAt: Date; eraseAfter: Date }[];
 }
 
 export function statusFor(receipts: readonly ReceiptView[], currentVersion: number | null): PurposeStatus {
@@ -69,6 +71,17 @@ export async function getConsentCentre(db: DbExecutor, userId: string, now = new
     .innerJoin(consentWithdrawals, eq(consentWithdrawals.id, dataErasureRequests.withdrawalId))
     .where(and(eq(dataErasureRequests.userId, userId), eq(dataErasureRequests.status, "deferred")))
     .orderBy(asc(dataErasureRequests.requestedAt));
+  const scheduled = await db
+    .select({
+      key: consentWithdrawals.consentKey,
+      scope: dataErasureRequests.scope,
+      requestedAt: dataErasureRequests.requestedAt,
+      eraseAfter: dataErasureRequests.eraseAfter,
+    })
+    .from(dataErasureRequests)
+    .innerJoin(consentWithdrawals, eq(consentWithdrawals.id, dataErasureRequests.withdrawalId))
+    .where(and(eq(dataErasureRequests.userId, userId), eq(dataErasureRequests.status, "scheduled")))
+    .orderBy(asc(dataErasureRequests.eraseAfter));
 
   return PURPOSES.map((policy) => {
     const current = selectActiveDefinition(defs, policy.key, now);
@@ -89,6 +102,9 @@ export async function getConsentCentre(db: DbExecutor, userId: string, now = new
       activeReceipt: mine.find((r) => r.status === "granted" && r.version === current?.version) ?? null,
       receipts: mine,
       deferredErasures: deferred.filter((d) => d.key === policy.key).map(({ key: _key, ...d }) => d),
+      scheduledErasures: scheduled
+        .filter((d) => d.key === policy.key)
+        .map(({ key: _key, eraseAfter, ...d }) => ({ ...d, eraseAfter: eraseAfter! })),
     };
   });
 }

@@ -19,6 +19,7 @@ export const CHANGE_ACTIONS = [
   "resume_kind",
   "set_feature",
   "set_limit",
+  "set_retention",
 ] as const;
 export type ChangeAction = (typeof CHANGE_ACTIONS)[number];
 
@@ -131,6 +132,71 @@ export const PLATFORM_LIMITS = {
 >;
 export type PlatformLimitKey = keyof typeof PLATFORM_LIMITS;
 export const PLATFORM_LIMIT_KEYS = Object.keys(PLATFORM_LIMITS) as PlatformLimitKey[];
+
+// ── Retention (Dec 2026, Aman) ──────────────────────────────────────────────
+
+/**
+ * How long CreatorCo keeps specific records, in days. Configured in `/ops` by a super admin and approved by a second
+ * admin — in either direction (keeping longer widens what's held; shortening deletes for good). Applied by the daily
+ * `retention_purge` job; the erasure window is applied at withdrawal. `0` means the setting's `zeroMeans`. The
+ * defaults are Aman's decisions; counsel to confirm them before production (docs/RETENTION.md).
+ */
+export const RETENTION_SETTINGS = {
+  retention_erasure_window_days: {
+    kind: "social",
+    label: "Erasure window after a withdrawal",
+    description:
+      "When a creator withdraws Social account connection or Professional analytics, those metrics and signals stop being used at once and are permanently deleted after this many days. Anonymised statistics (no identifiers) are kept for research.",
+    default: 30,
+    min: 0,
+    max: 90,
+    zeroMeans: "Deleted at once",
+  },
+  retention_disconnected_snapshot_days: {
+    kind: "social",
+    label: "Metrics of an account that's no longer connected",
+    description:
+      "Stored metrics of a social account the creator disconnected are deleted this many days after its last sync. They're never used while disconnected.",
+    default: 0,
+    min: 0,
+    max: 3650,
+    zeroMeans: "Kept until the creator withdraws Social account connection or closes the account",
+  },
+  retention_partner_event_days: {
+    kind: "lender",
+    label: "Partner event feed",
+    description:
+      "Events in the partner feed (identifiers only) older than this are deleted, once every webhook delivery for them has finished.",
+    default: 0,
+    min: 0,
+    max: 3650,
+    zeroMeans: "Kept indefinitely",
+  },
+  retention_webhook_delivery_days: {
+    kind: "lender",
+    label: "Webhook delivery log",
+    description:
+      "Finished webhook delivery records (status and attempts only, never bodies) older than this are deleted.",
+    default: 0,
+    min: 0,
+    max: 3650,
+    zeroMeans: "Kept indefinitely",
+  },
+} as const satisfies Record<
+  string,
+  {
+    /** The capability the records belong to (for the change log). */
+    kind: ProviderKind;
+    label: string;
+    description: string;
+    default: number;
+    min: number;
+    max: number;
+    zeroMeans: string;
+  }
+>;
+export type RetentionSettingKey = keyof typeof RETENTION_SETTINGS;
+export const RETENTION_SETTING_KEYS = Object.keys(RETENTION_SETTINGS) as RetentionSettingKey[];
 
 // ── Circuit breaker ─────────────────────────────────────────────────────────
 
@@ -274,6 +340,8 @@ export function requiresApproval(ctx: ApprovalContext): boolean {
       return Boolean(ctx.enabling);
     case "set_limit":
       return Boolean(ctx.raising);
+    case "set_retention":
+      return true;
     case "resume_kind":
     case "set_route":
       return true;

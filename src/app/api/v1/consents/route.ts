@@ -21,6 +21,7 @@ export const GET = route("consents.list", async (request) => {
       activeReceiptId: p.activeReceipt?.id ?? null,
       receipts: p.receipts,
       deferredErasures: p.deferredErasures,
+      scheduledErasures: p.scheduledErasures,
     })),
     /** Essential pseudonymous service measurement (a disclosure, not a consent). */
     serviceMeasurement: SERVICE_MEASUREMENT_NOTE,

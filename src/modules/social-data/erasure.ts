@@ -1,4 +1,4 @@
-import { and, eq, inArray, lte, ne } from "drizzle-orm";
+import { and, eq, inArray, lte, ne, sql } from "drizzle-orm";
 
 import { creatorSocialAccounts, creatorSocialSnapshots, socialConnectionRequests } from "@/db/schema";
 import type { DbExecutor } from "@/db/types";
@@ -78,4 +78,20 @@ export async function eraseSocialAccountData(
     )
     .returning({ id: creatorSocialAccounts.id });
   return { snapshots: snapshots.length, account_identifiers: identifiers.length };
+}
+
+/**
+ * Retention (Dec 2026, `retention_disconnected_snapshot_days`): deletes the stored metrics of accounts that are no longer
+ * connected once their last sync is older than `syncedBefore`. Those metrics are never read while disconnected.
+ */
+export async function purgeDisconnectedSnapshots(db: DbExecutor, input: { syncedBefore: Date }): Promise<number> {
+  const rows = await db.execute<{ id: string }>(sql`
+    delete from ${creatorSocialSnapshots} s
+    using ${creatorSocialAccounts} a
+    where s.social_account_id = a.id
+      and a.connection_status <> 'connected'
+      and (select max(s2.created_at) from ${creatorSocialSnapshots} s2 where s2.social_account_id = a.id)
+        <= ${input.syncedBefore.toISOString()}
+    returning s.id`);
+  return rows.length;
 }

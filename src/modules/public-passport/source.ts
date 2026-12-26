@@ -1,4 +1,4 @@
-import { and, desc, inArray } from "drizzle-orm";
+import { and, desc, gt, inArray } from "drizzle-orm";
 
 import { creatorSocialSnapshots } from "@/db/schema";
 import type { DbExecutor } from "@/db/types";
@@ -6,6 +6,7 @@ import { verifiedWorkForPassport } from "@/modules/brand-work/portfolio";
 import { INDUSTRY_LABELS } from "@/modules/brand-work/presentation";
 import { approvedLogoBrandIds } from "@/modules/brand-orgs/logos";
 import { CONSENT_KEYS, hasValidConsent } from "@/modules/consent";
+import { outOfUseBefore } from "@/modules/consent/erasure-window";
 import { listCategories, listPlatforms, getOnboardingState } from "@/modules/creator-profile/queries";
 import { LANGUAGES } from "@/modules/creator-profile/reference";
 import { getCreatorStatus } from "@/modules/creator-status/status-service";
@@ -66,6 +67,7 @@ export async function loadPassportSource(
   // Latest audience per connected account (followers or subscribers).
   const followers: PassportSource["followers"] = [];
   if (signalsAvailable && connected.length) {
+    const socialCutoff = await outOfUseBefore(db, { creatorId: input.creatorId, scope: "social_account_data" });
     const snaps = await db
       .select({
         accountId: creatorSocialSnapshots.socialAccountId,
@@ -80,6 +82,7 @@ export async function loadPassportSource(
             creatorSocialSnapshots.socialAccountId,
             connected.map((a) => a.id),
           ),
+          socialCutoff ? gt(creatorSocialSnapshots.createdAt, socialCutoff) : undefined,
         ),
       )
       .orderBy(desc(creatorSocialSnapshots.capturedAt));

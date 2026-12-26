@@ -50,7 +50,7 @@ import {
 import { aboutStepSchema, businessStepSchema, profileStepSchema } from "@/modules/creator-profile/schemas";
 import { getCreatorStatus, refreshCreatorStatus } from "@/modules/creator-status/status-service";
 import { signUpCreator } from "@/modules/identity/auth/auth-service";
-import { grantPurpose, withdrawPurpose } from "@/modules/privacy";
+import { grantPurpose, noRetentionHolds, processDeferredErasures, withdrawPurpose } from "@/modules/privacy";
 import { getPointsSummary, pointsBalance, syncMilestonePoints } from "@/modules/rewards/ledger-service";
 import { completeConnection, startConnection } from "@/modules/social-data/connection-service";
 import { MockSocialDataProvider, encodeMockCode } from "@/providers/social/mock-social-data-provider";
@@ -240,7 +240,7 @@ describe("Creator Status", () => {
     expect(status.criteria.every((c) => c.tier === "onyx" || c.tier === "icon")).toBe(true);
   });
 
-  it("is evaluated after a real Professional Graph run, and erased with the signals", async () => {
+  it("is evaluated after a real Professional Graph run, out of use at once on withdrawal and erased with the signals", async () => {
     const m = await member("mira.graph.test");
     const social = { db, social: new MockSocialDataProvider() };
     const { authorizationUrl } = await startConnection(social, {
@@ -262,8 +262,10 @@ describe("Creator Status", () => {
 
     const before = await pointsBalance(db, m.creatorId);
     await withdrawPurpose({ db }, { userId: m.userId, key: CONSENT_KEYS.professionalAnalytics, source: "settings" });
-    expect(await db.select().from(creatorStatusRuns).where(eq(creatorStatusRuns.creatorId, m.creatorId))).toEqual([]);
+    // Out of use at once (Member), deleted with its graph run when the erasure window ends.
     expect(await getCreatorStatus(db, m.creatorId)).toMatchObject({ tier: "member", basis: "no_signals" });
+    await processDeferredErasures({ db, holds: noRetentionHolds, now: new Date(Date.now() + 31 * DAY) });
+    expect(await db.select().from(creatorStatusRuns).where(eq(creatorStatusRuns.creatorId, m.creatorId))).toEqual([]);
     expect(await pointsBalance(db, m.creatorId)).toBe(before);
   });
 

@@ -351,6 +351,20 @@
       "when": 1798316034566,
       "tag": "0049_access_review_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798317916523,
+      "tag": "0050_retention_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798317917629,
+      "tag": "0051_retention_guards",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,7 @@ import {
   creatorSocialSnapshots,
   dataErasureRequests,
   identityLookupResults,
+  graphResearchStats,
   professionalGraphRuns,
 } from "@/db/schema";
 import { CONSENT_KEYS, grantConsent, hasValidConsent } from "@/modules/consent";
@@ -39,6 +40,7 @@ import { MockSocialDataProvider, encodeMockCode } from "@/providers/social/mock-
 import { authDepsFor, connectTestDb, testEmail } from "../support/db";
 
 const { db } = connectTestDb();
+const DAY = 86_400_000;
 const auth = authDepsFor(db);
 const def = (key: string) => currentDefinitionSeed(key)!.id;
 const social = () => ({ db, social: new MockSocialDataProvider() });
@@ -154,7 +156,7 @@ describe("consent centre read model", () => {
 });
 
 describe("withdrawing social account connection", () => {
-  it("disconnects, erases snapshots and signals, then recomputes signals without them", async () => {
+  it("disconnects, stops using snapshots and signals at once, recomputes without them, and deletes them after the erasure window", async () => {
     const m = await connectedMember("tara.social.test");
     expect(await snapshotCount(m.accountId)).toBe(12);
     const before = await getLatestProfessionalGraph(db, m.creatorId);
@@ -165,10 +167,14 @@ describe("withdrawing social account connection", () => {
       { userId: m.userId, key: CONSENT_KEYS.socialAccountConnection, reason: "privacy", source: "settings" },
     );
     expect(result.effects).toEqual({ accounts_disconnected: 1 });
-    expect(result.erasures).toEqual([
-      { scope: "social_account_data", status: "completed", holdReasons: [] },
-      { scope: "professional_graph", status: "completed", holdReasons: [] },
+    // Default erasure window (30 days, `/ops` retention settings): out of use now, deleted when the window ends.
+    expect(result.erasures).toMatchObject([
+      { scope: "social_account_data", status: "scheduled", holdReasons: [] },
+      { scope: "professional_graph", status: "scheduled", holdReasons: [] },
     ]);
+    const window = result.erasures[0]!.eraseAfter!.getTime() - Date.now();
+    expect(window).toBeGreaterThan(29 * DAY);
+    expect(window).toBeLessThanOrEqual(30 * DAY);
     expect(result.graphRecomputed).toBe(true);
 
     const [row] = await db.select().from(creatorSocialAccounts).where(eq(creatorSocialAccounts.id, m.accountId));
@@ -178,11 +184,22 @@ describe("withdrawing social account connection", () => {
       externalAccountId: null,
       accountCreatedAt: null,
     });
-    expect(await snapshotCount(m.accountId)).toBe(0);
+    expect(await snapshotCount(m.accountId)).toBe(12); // still stored, but out of use
     const after = await getLatestProfessionalGraph(db, m.creatorId);
     expect(after!.runId).not.toBe(before!.runId);
     expect(after!.features.find((f) => f.key === "connected_platforms")!.value).toBe(0);
-    expect(await runCount(m.creatorId)).toBe(1); // old runs erased, one fresh run
+    expect(after!.snapshotCount).toBe(0);
+    // Anonymised statistics were taken from the signals (no identifiers).
+    const [stats] = await db.select({ n: count() }).from(graphResearchStats);
+    expect(stats!.n).toBeGreaterThan(0);
+
+    // Before the window ends nothing is deleted; after it, everything stored up to the withdrawal is.
+    await processDeferredErasures({ db, holds: noRetentionHolds });
+    expect(await snapshotCount(m.accountId)).toBe(12);
+    await processDeferredErasures({ db, holds: noRetentionHolds, now: new Date(Date.now() + 31 * DAY) });
+    expect(await snapshotCount(m.accountId)).toBe(0);
+    expect(await runCount(m.creatorId)).toBe(1); // old runs erased, the fresh run kept
+    expect((await getLatestProfessionalGraph(db, m.creatorId))!.runId).toBe(after!.runId);
 
     expect(await hasValidConsent(db, m.userId, CONSENT_KEYS.socialAccountConnection)).toBe(false);
     expect(await statusOf(m.userId, CONSENT_KEYS.socialAccountConnection)).toBe("off");
@@ -215,10 +232,14 @@ describe("withdrawing social account connection", () => {
 });
 
 describe("withdrawing professional analytics", () => {
-  it("stops computing and erases computed signals", async () => {
+  it("stops computing, stops using computed signals at once and deletes them after the erasure window", async () => {
     const m = await connectedMember("tara.signals.test");
     const graph = await getLatestProfessionalGraph(db, m.creatorId);
     await withdrawPurpose({ db }, { userId: m.userId, key: CONSENT_KEYS.professionalAnalytics, source: "settings" });
+    expect(await getLatestProfessionalGraph(db, m.creatorId)).toBeNull();
+    expect((await getPassport(db, m.userId))!.graph).toBeNull();
+    expect(await runCount(m.creatorId)).toBe(1);
+    await processDeferredErasures({ db, holds: noRetentionHolds, now: new Date(Date.now() + 31 * DAY) });
     expect(await runCount(m.creatorId)).toBe(0);
     expect(
       (
@@ -275,9 +296,9 @@ describe("retention holds (credit relationships)", () => {
       { db, holds: creditHold },
       { userId: m.userId, key: CONSENT_KEYS.socialAccountConnection, source: "settings" },
     );
-    expect(result.erasures).toEqual([
+    expect(result.erasures).toMatchObject([
       { scope: "social_account_data", status: "deferred", holdReasons: ["credit_facility_active"] },
-      { scope: "professional_graph", status: "completed", holdReasons: [] },
+      { scope: "professional_graph", status: "scheduled", holdReasons: [] },
     ]);
     // Processing stopped…
     const [row] = await db.select().from(creatorSocialAccounts).where(eq(creatorSocialAccounts.id, m.accountId));

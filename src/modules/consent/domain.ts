@@ -45,5 +45,11 @@ export type ErasureScope = (typeof ERASURE_SCOPES)[number];
  * `completed`: erased. `deferred`: processing stopped, but erasure waits for a
  * retention hold (e.g. an open credit relationship with a partner lender) to lift.
  */
-export const ERASURE_STATUSES = ["completed", "deferred"] as const;
+/**
+ * completed · deferred (a retention hold covers it) · scheduled (out of use at once; deleted when the erasure window
+ * ends — `retention_erasure_window_days`, Dec 2026).
+ */
+export const ERASURE_STATUSES = ["completed", "deferred", "scheduled"] as const;
+/** Scopes whose deletion waits for the erasure window (Aman, Dec 2026). Every other scope is erased at once. */
+export const WINDOWED_ERASURE_SCOPES = ["social_account_data", "professional_graph"] as const;
 export type ErasureStatus = (typeof ERASURE_STATUSES)[number];

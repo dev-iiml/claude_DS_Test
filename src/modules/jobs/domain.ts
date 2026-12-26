@@ -21,6 +21,7 @@ export const JOB_TYPES = [
   "brand_work_consent_reminders",
   "public_passport_purge",
   "passport_housekeeping",
+  "retention_purge",
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
@@ -41,6 +42,13 @@ export interface JobSchedule {
 
 export const JOB_SCHEDULES: readonly JobSchedule[] = [
   {
+    type: "retention_purge",
+    label: "Apply retention settings",
+    description:
+      "Deletes records older than the retention settings in Integrations (disconnected-account metrics, partner feed, webhook log). Settings at 0 keep everything.",
+    everyMinutes: 1440,
+  },
+  {
     type: "passport_housekeeping",
     label: "Passport housekeeping",
     description:
@@ -56,7 +64,7 @@ export const JOB_SCHEDULES: readonly JobSchedule[] = [
   {
     type: "process_deferred_erasures",
     label: "Complete deferred erasures",
-    description: "Erases data whose retention hold has ended.",
+    description: "Erases data whose retention hold has ended, or whose erasure window after a withdrawal has passed.",
     everyMinutes: 60,
   },
   {

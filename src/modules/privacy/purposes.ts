@@ -52,8 +52,8 @@ export const PURPOSES: readonly PurposePolicy[] = [
     core: false,
     onWithdraw: [
       "Every connected account is disconnected. Platforms you declared stay as self-declared.",
-      "Stored monthly metrics from those accounts are erased.",
-      "Signals computed from them are erased and, if signals are on, recomputed without them.",
+      "Stored monthly metrics from those accounts stop being used at once and are permanently deleted after the erasure window.",
+      "Signals computed from them stop being used and, if signals are on, are recomputed without them; the old ones are deleted after the erasure window.",
     ],
     erasure: ["social_account_data", "professional_graph"],
   },
@@ -64,7 +64,7 @@ export const PURPOSES: readonly PurposePolicy[] = [
     core: false,
     onWithdraw: [
       "We stop computing professional signals.",
-      "Signals already computed are erased, along with any CreatorCo recommendation that used them.",
+      "Signals already computed stop being used at once and are permanently deleted after the erasure window. Any CreatorCo recommendation that used them is erased now.",
     ],
     erasure: ["professional_graph"],
   },

@@ -88,6 +88,8 @@ function rawChange(form: FormData) {
       return { action, feature: readText(form, "feature"), enabled: readText(form, "enabled") === "true" };
     case "set_limit":
       return { action, limit: readText(form, "limit"), value: readText(form, "value") };
+    case "set_retention":
+      return { action, setting: readText(form, "setting"), days: readText(form, "days") };
     default:
       return { action, kind };
   }
@@ -128,9 +130,11 @@ export async function proposeChangeAction(_prev: FormState, form: FormData): Pro
         ? `/ops?notice=${result.status}#features`
         : change.data.action === "set_limit"
           ? `/ops?notice=${result.status}#limits`
-          : kind
-            ? `/ops/providers/${kind}?notice=${result.status}`
-            : `/ops/changes`;
+          : change.data.action === "set_retention"
+            ? `/ops?notice=${result.status}#retention`
+            : kind
+              ? `/ops/providers/${kind}?notice=${result.status}`
+              : `/ops/changes`;
   } catch (error) {
     if (error instanceof IntegrationChangeError) return formError(error.message, { values });
     logger.error("ops.propose_failed", describeError(error));

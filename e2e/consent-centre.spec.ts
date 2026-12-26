@@ -44,7 +44,7 @@ test.describe("consent centre (Stage 08)", () => {
     await page.goto("/account/consents/professional_analytics");
     await page.getByRole("link", { name: /Withdraw consent/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Withdraw consent?" })).toBeVisible();
-    await expect(page.getByText(/Signals already computed are erased/)).toBeVisible();
+    await expect(page.getByText(/Signals already computed stop being used at once/)).toBeVisible();
     await expect(page.getByText(/partner lender/).first()).toBeVisible();
     await page.getByRole("radio", { name: "Privacy concerns" }).check();
     await page.getByRole("button", { name: "Withdraw consent" }).click();

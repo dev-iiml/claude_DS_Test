@@ -2,7 +2,13 @@ import { z } from "zod";
 
 import { PROVIDER_KINDS, PROVIDER_MODES } from "@/providers/types";
 
-import { CONFIG_KEY_PATTERN, FEATURE_SWITCH_KEYS, PLATFORM_LIMIT_KEYS, SECRET_REF_PATTERN } from "./domain";
+import {
+  CONFIG_KEY_PATTERN,
+  FEATURE_SWITCH_KEYS,
+  PLATFORM_LIMIT_KEYS,
+  RETENTION_SETTING_KEYS,
+  SECRET_REF_PATTERN,
+} from "./domain";
 
 /** Inputs for control-plane changes. Adapter-specific settings are validated by the adapter's schema. */
 
@@ -62,6 +68,11 @@ export const changeInputSchema = z.discriminatedUnion("action", [
     action: z.literal("set_limit"),
     limit: z.enum(PLATFORM_LIMIT_KEYS as [string, ...string[]]),
     value: z.coerce.number().int().min(0).max(100000),
+  }),
+  z.object({
+    action: z.literal("set_retention"),
+    setting: z.enum(RETENTION_SETTING_KEYS as [string, ...string[]]),
+    days: z.coerce.number("Enter a number of days.").int("Whole days only.").min(0).max(3650),
   }),
 ]);
 export type ChangeInput = z.infer<typeof changeInputSchema>;

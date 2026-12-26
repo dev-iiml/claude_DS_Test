@@ -4,6 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { BackLink, ListGroup, ListRow, PageHeader } from "@/components/creatorco";
 import { getDb } from "@/db";
 import { RETENTION_HOLD_NOTE, WITHDRAWAL_REASON_LABELS, getConsentCentre, purposeFor } from "@/modules/privacy";
+import { WINDOWED_ERASURE_SCOPES } from "@/modules/consent/domain";
+import { retentionDays } from "@/modules/integrations/change-service";
 
 import { requireConsentCentreAccess } from "@/app/_lib/member";
 
@@ -19,6 +21,8 @@ export default async function WithdrawPage({ params }: PageProps<"/account/conse
   const { user, paused } = await requireConsentCentreAccess();
   const view = (await getConsentCentre(getDb(), user.userId)).find((p) => p.policy.key === key)!;
   if (view.status !== "on" && view.status !== "needs_review") redirect(`/account/consents/${key}`);
+  const windowed = policy.erasure.some((scope) => (WINDOWED_ERASURE_SCOPES as readonly string[]).includes(scope));
+  const windowDays = windowed ? await retentionDays(getDb(), "retention_erasure_window_days") : 0;
 
   return (
     <ConsentFrame paused={paused}>
@@ -32,6 +36,17 @@ export default async function WithdrawPage({ params }: PageProps<"/account/conse
           {policy.onWithdraw.map((line) => (
             <ListRow key={line} label={<span className="text-[15px]">{line}</span>} />
           ))}
+          {windowed ? (
+            <ListRow
+              label={
+                <span className="text-[15px]">
+                  {windowDays > 0
+                    ? `Erasure window: ${windowDays} ${windowDays === 1 ? "day" : "days"}. Until then this data isn't used; afterwards only anonymised statistics with no identifiers are kept, for research.`
+                    : "Deleted at once. Only anonymised statistics with no identifiers are kept, for research."}
+                </span>
+              }
+            />
+          ) : null}
         </ListGroup>
         <WithdrawForm
           purposeKey={policy.key}

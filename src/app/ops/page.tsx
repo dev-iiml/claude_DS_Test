@@ -9,7 +9,7 @@ import { getDb } from "@/db";
 import { getServerEnv } from "@/lib/env";
 import { requireOpsAdmin } from "@/modules/identity";
 import { countPendingChanges, getIntegrationsOverview, listFeatureSwitches } from "@/modules/integrations";
-import { listPlatformLimits } from "@/modules/integrations/change-service";
+import { listPlatformLimits, listRetentionSettings } from "@/modules/integrations/change-service";
 import { countJobsByStatus } from "@/modules/jobs";
 
 import { OpsShell } from "../_components/creator-shell";
@@ -17,7 +17,7 @@ import { clientIp } from "../_lib/rate-limit";
 
 import { runHealthChecksAction } from "./actions";
 import { kindStatus } from "./_lib/present";
-import { FeatureSwitchForm, PlatformLimitForm } from "./_components/forms";
+import { FeatureSwitchForm, PlatformLimitForm, RetentionSettingForm } from "./_components/forms";
 
 export const metadata: Metadata = { title: "Integrations" };
 
@@ -26,12 +26,13 @@ export default async function OpsPage({ searchParams }: PageProps<"/ops">) {
   const q = await searchParams;
   const db = getDb();
   const env = getServerEnv();
-  const [kinds, pending, jobs, features, limits] = await Promise.all([
+  const [kinds, pending, jobs, features, limits, retention] = await Promise.all([
     getIntegrationsOverview(db, { production: env.APP_ENV === "production" }),
     countPendingChanges(db),
     countJobsByStatus(db),
     listFeatureSwitches(db),
     listPlatformLimits(db),
+    listRetentionSettings(db),
   ]);
   const degraded = kinds.filter((k) => kindStatus(k).tone !== "success").length;
   // Deployment check (Stage 17): the address rate limits count for THIS request (the viewer's own), so ops can
@@ -152,6 +153,35 @@ export default async function OpsPage({ searchParams }: PageProps<"/ops">) {
               <StatusBadge>{String(l.value)}</StatusBadge>
             </div>
             <PlatformLimitForm limit={l.key} value={l.value} min={l.min} max={l.max} />
+          </div>
+        ))}
+      </section>
+
+      <section id="retention" aria-labelledby="retention-heading" className="mt-8 flex flex-col gap-3">
+        <h2
+          id="retention-heading"
+          className="px-4 text-footnote font-medium tracking-[0.02em] text-ink-subtle uppercase"
+        >
+          Retention
+        </h2>
+        <p className="px-4 text-footnote text-ink-muted">
+          How long CreatorCo keeps these records. A super admin proposes a change and a second admin approves it.
+          Counsel to confirm the values before production (docs/RETENTION.md).
+        </p>
+        {retention.map((r) => (
+          <div key={r.key} className="flex flex-col gap-4 rounded-lg bg-surface p-4 ring-1 ring-line ring-inset">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-body font-medium">{r.label}</p>
+                <p className="mt-1 text-footnote text-ink-muted">{r.description}</p>
+              </div>
+              <StatusBadge>{r.days === 0 ? r.zeroMeans : `${r.days} days`}</StatusBadge>
+            </div>
+            {user.role === "super_admin" ? (
+              <RetentionSettingForm setting={r.key} days={r.days} min={r.min} max={r.max} zeroMeans={r.zeroMeans} />
+            ) : (
+              <p className="text-footnote text-ink-subtle">Only a super admin can propose a change.</p>
+            )}
           </div>
         ))}
       </section>

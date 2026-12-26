@@ -146,11 +146,17 @@ export const dataErasureRequests = pgTable(
     /** Rows erased per table, e.g. { snapshots: 24 }. */
     erased: jsonb("erased").$type<Record<string, number>>().notNull().default({}),
     requestedAt: timestamp("requested_at", { withTimezone: true }).notNull(),
+    /** `scheduled` only: when the erasure window ends and the data is deleted. */
+    eraseAfter: timestamp("erase_after", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
     index("data_erasure_requests_user_idx").on(t.userId),
+    index("data_erasure_requests_scheduled_idx")
+      .on(t.eraseAfter)
+      .where(sql`${t.status} = 'scheduled'`),
+    check("data_erasure_requests_schedule_shape", sql`${t.status} <> 'scheduled' or ${t.eraseAfter} is not null`),
     index("data_erasure_requests_deferred_idx")
       .on(t.status)
       .where(sql`${t.status} = 'deferred'`),
@@ -160,7 +166,8 @@ export const dataErasureRequests = pgTable(
     check(
       "data_erasure_requests_status_consistent",
       sql`(${t.status} = 'completed' and ${t.completedAt} is not null)
-        or (${t.status} = 'deferred' and ${t.completedAt} is null and cardinality(${t.holdReasons}) > 0)`,
+        or (${t.status} = 'deferred' and ${t.completedAt} is null and cardinality(${t.holdReasons}) > 0)
+        or (${t.status} = 'scheduled' and ${t.completedAt} is null)`,
     ),
     check(
       "data_erasure_requests_erased_bounded",

@@ -76,6 +76,19 @@ export default async function PurposePage({ params, searchParams }: PageProps<"/
           </ListGroup>
         ) : null}
 
+        {view.scheduledErasures.length ? (
+          <Alert tone="info" title="Waiting to be deleted">
+            Data for this purpose is no longer used. It will be permanently deleted on{" "}
+            {new Intl.DateTimeFormat("en-IN", {
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+              timeZone: "Asia/Kolkata",
+            }).format(view.scheduledErasures[view.scheduledErasures.length - 1]!.eraseAfter)}
+            .
+          </Alert>
+        ) : null}
+
         {view.deferredErasures.length ? (
           <Alert tone="info" title="Erasure on hold">
             Some data for this purpose is no longer used and will be erased once a financial relationship with a partner

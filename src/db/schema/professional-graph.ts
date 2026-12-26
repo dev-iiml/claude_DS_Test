@@ -7,6 +7,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -87,5 +88,28 @@ export const creatorProfessionalFeatures = pgTable(
       "creator_professional_features_provenance_bounded",
       sql`jsonb_typeof(${t.provenance}) = 'object' and pg_column_size(${t.provenance}) <= 2048`,
     ),
+  ],
+).enableRLS();
+
+/**
+ * Anonymised research statistics (Dec 2026, Aman): when a creator withdraws Professional analytics, their latest
+ * signals are folded into these counts before the personal data is deleted. No creator, user or run id, only a
+ * quarter, the engine version, the signal and a coarse band. Read with small-cell suppression (`MIN_CELL`).
+ */
+export const graphResearchStats = pgTable(
+  "graph_research_stats",
+  {
+    period: text("period").notNull(),
+    engineVersion: text("engine_version").notNull(),
+    featureKey: text("feature_key").notNull(),
+    band: text("band").notNull(),
+    n: integer("n").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.period, t.engineVersion, t.featureKey, t.band] }),
+    check("graph_research_stats_period_format", sql`${t.period} ~ '^[0-9]{4}-Q[1-4]$'`),
+    check("graph_research_stats_n_positive", sql`${t.n} >= 0`),
+    check("graph_research_stats_band_length", sql`char_length(${t.band}) between 1 and 24`),
   ],
 ).enableRLS();

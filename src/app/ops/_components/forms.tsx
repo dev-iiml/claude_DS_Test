@@ -354,3 +354,45 @@ export function PlatformLimitForm({
     </form>
   );
 }
+
+/** Proposes a retention change (super admins only; a second admin approves either direction). */
+export function RetentionSettingForm({
+  setting,
+  days,
+  min,
+  max,
+  zeroMeans,
+}: {
+  setting: string;
+  days: number;
+  min: number;
+  max: number;
+  zeroMeans: string;
+}) {
+  const [state, action] = useActionState(proposeChangeAction, initialFormState);
+  return (
+    <form action={action} className="flex flex-col gap-4" noValidate>
+      <FormMessage state={state} />
+      <input type="hidden" name="action" value="set_retention" />
+      <input type="hidden" name="setting" value={setting} />
+      <FormField
+        id={`retention-${setting}`}
+        label="New value (days)"
+        required
+        description={`${min}–${max}. 0 = ${zeroMeans.toLowerCase()}. Currently ${days}.`}
+        errors={state.fieldErrors?.days}
+      >
+        {(a11y) => <Input {...a11y} name="days" inputMode="numeric" defaultValue={String(days)} className="max-w-32" />}
+      </FormField>
+      <ReasonField state={state} placeholder="e.g. Counsel confirmed a 30-day erasure window" />
+      <p className="text-footnote leading-snug text-ink-subtle">
+        Takes effect only after a second admin approves — whether it keeps records longer or deletes them sooner.
+      </p>
+      <div>
+        <SubmitButton variant="secondary" pendingLabel="Submitting…">
+          Propose change
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}

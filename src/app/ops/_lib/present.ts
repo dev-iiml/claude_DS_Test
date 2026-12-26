@@ -1,6 +1,7 @@
 import {
   FEATURE_SWITCHES,
   PLATFORM_LIMITS,
+  RETENTION_SETTINGS,
   PROVIDER_KIND_LABELS,
   type ChangeRequestView,
   type ConfigView,
@@ -55,6 +56,7 @@ export const ACTION_LABEL: Record<string, string> = {
   resume_kind: "Lift kill switch",
   set_feature: "Feature switch",
   set_limit: "Platform limit",
+  set_retention: "Retention",
 };
 
 export const STATUS_TONE: Record<ChangeRequestView["status"], Tone> = {
@@ -82,6 +84,11 @@ export function changeTitle(c: ChangeRequestView): string {
     const label = PLATFORM_LIMITS[String(p.limit) as keyof typeof PLATFORM_LIMITS]?.label ?? String(p.limit);
     return `${action} · ${label} → ${Number(p.value)}`;
   }
+  if (c.action === "set_retention") {
+    const def = RETENTION_SETTINGS[String(p.setting) as keyof typeof RETENTION_SETTINGS];
+    const days = Number(p.days);
+    return `${action} · ${def?.label ?? String(p.setting)} → ${days === 0 && def ? def.zeroMeans : `${days} days`}`;
+  }
   return `${action} · ${PROVIDER_KIND_LABELS[c.kind]}`;
 }
 
@@ -105,6 +112,8 @@ export function describeChange(c: ChangeRequestView, keys: Map<string, string>):
       return `${String(p.feature)} → ${p.enabled ? "on" : "off"}`;
     case "set_limit":
       return `${String(p.limit)} → ${Number(p.value)}`;
+    case "set_retention":
+      return `${String(p.setting)} → ${Number(p.days)} days`;
     case "set_route": {
       const primary = keys.get(String(p.primaryConfigId)) ?? "?";
       const fallback = p.fallbackConfigId ? (keys.get(String(p.fallbackConfigId)) ?? "?") : "none";

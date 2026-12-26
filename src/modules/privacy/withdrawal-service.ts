@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lte } from "drizzle-orm";
 
 import type { Database } from "@/db/create-db";
 import {
@@ -11,7 +11,13 @@ import {
 import type { DbExecutor } from "@/db/types";
 import { recordAuditEvent } from "@/modules/audit";
 import { CONSENT_KEYS, grantConsent, hasValidConsent, withdrawConsent } from "@/modules/consent";
-import type { ConsentKey, ConsentSource, ErasureScope, WithdrawalReason } from "@/modules/consent/domain";
+import {
+  WINDOWED_ERASURE_SCOPES,
+  type ConsentKey,
+  type ConsentSource,
+  type ErasureScope,
+  type WithdrawalReason,
+} from "@/modules/consent/domain";
 import { pauseMembership, resumeMembership } from "@/modules/creator-profile/membership";
 import { closeOpenApplications } from "@/modules/financial-eligibility/application-service";
 import { cancelPendingAccessRequests, eraseAccessRequests } from "@/modules/access";
@@ -23,6 +29,8 @@ import { eraseUnderwritingRuns } from "@/modules/underwriting/erasure";
 import { withdrawUnsentProposals } from "@/modules/lending/proposal-service";
 import { eraseIdentityLookups } from "@/modules/identity/identity-erasure";
 import { eraseProfessionalGraph } from "@/modules/professional-graph/erasure";
+import { foldIntoResearchStats } from "@/modules/professional-graph/research-stats";
+import { retentionDays } from "@/modules/integrations/change-service";
 import { runProfessionalGraph } from "@/modules/professional-graph/graph-service";
 import { disconnectAllAccounts, eraseSocialAccountData } from "@/modules/social-data/erasure";
 import {
@@ -61,7 +69,13 @@ export interface PrivacyDeps {
 export interface WithdrawalResult {
   withdrawalId: string;
   effects: Record<string, string | number | boolean>;
-  erasures: { scope: ErasureScope; status: "completed" | "deferred"; holdReasons: string[] }[];
+  erasures: {
+    scope: ErasureScope;
+    status: "completed" | "deferred" | "scheduled";
+    holdReasons: string[];
+    /** `scheduled`: when the erasure window ends. */
+    eraseAfter?: Date;
+  }[];
   graphRecomputed: boolean;
 }
 
@@ -121,6 +135,25 @@ async function erase(
     case "public_passport_content":
       return erasePublicPassportContent(tx, { userId: ids.userId });
   }
+}
+
+const isWindowed = (scope: ErasureScope) => (WINDOWED_ERASURE_SCOPES as readonly string[]).includes(scope);
+
+/**
+ * The part of a windowed scope deleted when the erasure window ends (or at once when the window is 0): the stored
+ * metrics / signals up to the request. What depends on them in the financial domain (unsent recommendations) is erased
+ * at withdrawal, never held back.
+ */
+async function eraseWindowed(
+  tx: DbExecutor,
+  scope: ErasureScope,
+  ids: { userId: string; creatorId: string | null },
+  before?: Date,
+): Promise<Record<string, number>> {
+  if (!ids.creatorId) return {};
+  if (scope === "social_account_data") return eraseSocialAccountData(tx, { creatorId: ids.creatorId, before });
+  if (scope === "professional_graph") return eraseProfessionalGraph(tx, { creatorId: ids.creatorId, before });
+  return {};
 }
 
 /**
@@ -213,10 +246,39 @@ export async function withdrawPurpose(
       if (i === 0) withdrawalId = row!.id;
     }
 
-    // 3. Erase now everything no retention hold covers; what a hold covers is deferred until it lifts.
+    // 3. Erase now everything no retention hold covers; what a hold covers is deferred until it lifts. Social metrics
+    //    and Professional Graph signals wait for the erasure window instead (out of use at once, `outOfUseBefore`);
+    //    anonymised statistics are taken from the signals first (Aman, Dec 2026).
     const erasures: WithdrawalResult["erasures"] = [];
+    const windowDays = policy.erasure.some(isWindowed) ? await retentionDays(tx, "retention_erasure_window_days") : 0;
+    if (policy.erasure.includes("professional_graph") && profile) {
+      await foldIntoResearchStats(tx, { creatorId: profile.id, now });
+    }
     for (const scope of policy.erasure) {
       const holdReasons = await holds.holdsFor(tx, { userId: input.userId, scope, now });
+      if (isWindowed(scope) && windowDays > 0 && !holdReasons.length) {
+        const eraseAfter = new Date(now.getTime() + windowDays * 86_400_000);
+        // Recommendations embed copies of these signals: erased now, whatever the window.
+        const erased = await eraseUnderwritingRuns(tx, { userId: input.userId });
+        await tx.insert(dataErasureRequests).values({
+          userId: input.userId,
+          withdrawalId,
+          scope,
+          status: "scheduled",
+          erased,
+          requestedAt: now,
+          eraseAfter,
+        });
+        await recordAuditEvent(tx, {
+          actorType: "system",
+          eventType: "privacy.erasure_scheduled",
+          entityType: "consent_withdrawal",
+          entityId: withdrawalId,
+          metadata: { scope, window_days: windowDays, ...erased },
+        });
+        erasures.push({ scope, status: "scheduled", holdReasons: [], eraseAfter });
+        continue;
+      }
       const released = (await holds.releasedApplications?.(tx, { userId: input.userId, scope, now })) ?? [];
       const erased =
         holdReasons.length && !erasesAroundHolds(holds, scope)
@@ -371,5 +433,52 @@ export async function processDeferredErasures(deps: PrivacyDeps): Promise<{ chec
     });
     if (done) completed += 1;
   }
-  return { checked: pending.length, completed };
+  // Erasure window ended: delete what was stored up to the request (a retention hold that applies now defers it).
+  const due = await deps.db
+    .select()
+    .from(dataErasureRequests)
+    .where(and(eq(dataErasureRequests.status, "scheduled"), lte(dataErasureRequests.eraseAfter, now)));
+  for (const req of due) {
+    const done = await deps.db.transaction(async (tx) => {
+      const holdReasons = await holds.holdsFor(tx, { userId: req.userId, scope: req.scope, now });
+      if (holdReasons.length) {
+        await tx
+          .update(dataErasureRequests)
+          .set({ status: "deferred", holdReasons })
+          .where(and(eq(dataErasureRequests.id, req.id), eq(dataErasureRequests.status, "scheduled")));
+        await recordAuditEvent(tx, {
+          actorType: "system",
+          eventType: "privacy.erasure_deferred",
+          entityType: "consent_withdrawal",
+          entityId: req.withdrawalId,
+          metadata: { scope: req.scope, holds: holdReasons.length },
+        });
+        return false;
+      }
+      const profile = await profileFor(tx, req.userId);
+      const erased = {
+        ...req.erased,
+        ...(await eraseWindowed(
+          tx,
+          req.scope,
+          { userId: req.userId, creatorId: profile?.id ?? null },
+          req.requestedAt,
+        )),
+      };
+      await tx
+        .update(dataErasureRequests)
+        .set({ status: "completed", erased, completedAt: now })
+        .where(and(eq(dataErasureRequests.id, req.id), eq(dataErasureRequests.status, "scheduled")));
+      await recordAuditEvent(tx, {
+        actorType: "system",
+        eventType: "privacy.erasure_completed",
+        entityType: "consent_withdrawal",
+        entityId: req.withdrawalId,
+        metadata: { scope: req.scope, window_ended: true, ...erased },
+      });
+      return true;
+    });
+    if (done) completed += 1;
+  }
+  return { checked: pending.length + due.length, completed };
 }

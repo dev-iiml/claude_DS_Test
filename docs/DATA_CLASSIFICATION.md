@@ -91,12 +91,12 @@ secrets (environment only; the database holds env var names).
 | `public.creator_preferences` | confidential | creator professional | yes | category, brand, travel and PR interests | kept while the account exists (account closure: open item) |
 | `public.creator_professional_features` | confidential | creator professional | yes | derived professional features with provenance | erased on withdrawal: professional_graph, brand_work_records |
 | `public.creator_social_accounts` | confidential | creator professional | yes | platform, handle, provider account id | erased on withdrawal: social_account_data |
-| `public.creator_social_snapshots` | confidential | creator professional | yes | follower, view, reach and engagement figures | erased on withdrawal: social_account_data |
+| `public.creator_social_snapshots` | confidential | creator professional | yes | follower, view, reach and engagement figures | erased on withdrawal: social_account_data; purged after the erasure window following withdrawal (out of use at once); disconnected accounts per the /ops retention setting |
 | `public.creator_status_runs` | confidential | creator professional | yes | Creator Status tier and criteria | erased on withdrawal: professional_graph |
 | `public.passport_access_codes` | confidential | creator professional | yes | creator-issued access codes: SHA-256 hash, last 4 characters, label, expiry, uses | revoked when the unlock consent is withdrawn; kept with the passport |
 | `public.passport_access_log` | confidential | creator professional | yes | who unlocked a passport: code label or verified organisation, unverified name/company, IP pseudonym, India day and hour | kept for the creator's own record until account erasure |
 | `public.points_task_completions` | confidential | creator professional | yes | which creator completed which task, when, and a short staff note (no identifiers) | kept while the account exists (account closure: open item) |
-| `public.professional_graph_runs` | confidential | creator professional | yes | graph run metadata | erased on withdrawal: professional_graph |
+| `public.professional_graph_runs` | confidential | creator professional | yes | graph run metadata | erased on withdrawal: professional_graph; purged after the erasure window following withdrawal (out of use at once) |
 | `public.public_passport_drafts` | confidential | creator professional | yes | at most one pending draft of a live page's field tiers, bio, photo reference and private-totals choice | erased on withdrawal: public_passport_content; only while the page is live and the draft differs; deleted on publish or discard, folded into the settings when the page goes offline; no history kept |
 | `public.public_passports` | confidential | creator professional | yes | the creator's sharing choices: link, field tiers, bio, photo reference, audience and toggles | erased on withdrawal: public_passport_content; settings (no bio or photo) kept unpublished so the creator can publish again |
 | `public.social_connection_requests` | confidential | creator professional | yes | hashed OAuth state, platform | erased on withdrawal: social_account_data |
@@ -104,8 +104,8 @@ secrets (environment only; the database holds env var names).
 | `ops.feature_switches` | internal | control plane | no | feature switches (e.g. brand payment matching, public passports), maker-checker | no personal data |
 | `ops.integration_change_requests` | internal | control plane | no | maker-checker changes (staff ids) | no personal data |
 | `ops.jobs` | internal | control plane | no | job queue (ids and counts only) | no personal data |
-| `ops.partner_events` | internal | control plane | no | event feed (ids only) | no personal data |
-| `ops.partner_webhook_deliveries` | internal | control plane | no | delivery attempts (ids, HTTP status) | no personal data |
+| `ops.partner_events` | internal | control plane | no | event feed (ids only) | purged per the /ops retention setting (default: kept indefinitely — Aman; counsel to confirm) |
+| `ops.partner_webhook_deliveries` | internal | control plane | no | delivery attempts (ids, HTTP status) | purged per the /ops retention setting (default: kept indefinitely — Aman; counsel to confirm) |
 | `ops.partner_webhook_endpoints` | internal | control plane | no | webhook URLs, secret versions (no secrets) | no personal data |
 | `ops.partners` | internal | control plane | no | partner lenders and environments | no personal data |
 | `ops.platform_limits` | internal | control plane | no | numeric limits (e.g. daily passport unlocks per organisation), maker-checker | no personal data |
@@ -122,6 +122,7 @@ secrets (environment only; the database holds env var names).
 | `public.brand_org_reviews` | internal | brand network | no | append-only staff decisions on organisations, claims and logos (reason codes; a staff note when a register name doesn't match) | no personal data |
 | `public.creator_notices` | internal | creator professional | yes | neutral in-app notices (kind and a date), refreshed daily | erased on withdrawal: brand_work_records; purged replaced by the daily reminder job |
 | `public.data_erasure_requests` | internal | consent | yes | erasure scope, status, hold reasons, counts | proof of erasure |
+| `public.graph_research_stats` | internal | creator professional | no | anonymised counts of signal bands by quarter (no creator, user or run id) | anonymised research statistics (Aman, Dec 2026; counsel to confirm) |
 | `public.passport_reports` | internal | creator professional | no | 'report this page' tickets: passport id and a reason code | no personal data |
 | `public.passport_takedowns` | internal | creator professional | no | staff takedowns of a passport (four eyes to make permanent) | no personal data |
 | `public.points_tasks` | internal | creator professional | no | staff-defined points tasks (title, description, points, four-eyes status) | kept while useful; retired, never deleted (completions point to them) |

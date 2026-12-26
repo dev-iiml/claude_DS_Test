@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 
 import { creatorProfessionalFeatures, creatorProfiles, creatorStatusRuns, professionalGraphRuns } from "@/db/schema";
 import type { Database } from "@/db/create-db";
@@ -18,6 +18,7 @@ import {
   type StatusInputs,
 } from "./rules";
 import { meetsTier, type CreatorStatusTier } from "./status";
+import { outOfUseBefore } from "@/modules/consent/erasure-window";
 
 /**
  * Creator Status evaluation (Stage 14). Runs after each Professional Graph
@@ -140,10 +141,14 @@ export interface CreatorStatusView {
 
 /** The creator's current Creator Status: the latest evaluation, or Member with nothing measured yet. */
 export async function getCreatorStatus(db: DbExecutor, creatorId: string): Promise<CreatorStatusView> {
+  // Status runs are erased with their graph runs; while those wait for deletion they're out of use (Member).
+  const cutoff = await outOfUseBefore(db, { creatorId, scope: "professional_graph" });
   const [run] = await db
     .select()
     .from(creatorStatusRuns)
-    .where(eq(creatorStatusRuns.creatorId, creatorId))
+    .where(
+      and(eq(creatorStatusRuns.creatorId, creatorId), cutoff ? gt(creatorStatusRuns.createdAt, cutoff) : undefined),
+    )
     .orderBy(desc(creatorStatusRuns.computedAt), desc(creatorStatusRuns.createdAt))
     .limit(1);
   if (!run) {

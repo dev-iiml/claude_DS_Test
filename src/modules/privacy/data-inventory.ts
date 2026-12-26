@@ -146,6 +146,8 @@ export const DATA_INVENTORY: readonly TableEntry[] = [
     personal: true,
     holds: "follower, view, reach and engagement figures",
     erasedBy: ["social_account_data"],
+    purge:
+      "after the erasure window following withdrawal (out of use at once); disconnected accounts per the /ops retention setting",
   },
   {
     table: "public.social_connection_requests",
@@ -162,6 +164,7 @@ export const DATA_INVENTORY: readonly TableEntry[] = [
     personal: true,
     holds: "graph run metadata",
     erasedBy: ["professional_graph"],
+    purge: "after the erasure window following withdrawal (out of use at once)",
   },
   {
     table: "public.creator_professional_features",
@@ -308,6 +311,14 @@ export const DATA_INVENTORY: readonly TableEntry[] = [
     personal: true,
     holds: "requests, notes, points held, completion date",
     erasedBy: ["access_requests"],
+  },
+  {
+    table: "public.graph_research_stats",
+    domain: "creator_professional",
+    sensitivity: "internal",
+    personal: false,
+    holds: "anonymised counts of signal bands by quarter (no creator, user or run id)",
+    retained: "anonymised research statistics (Aman, Dec 2026; counsel to confirm)",
   },
   {
     table: "public.access_request_messages",
@@ -657,6 +668,7 @@ export const DATA_INVENTORY: readonly TableEntry[] = [
     sensitivity: "internal",
     personal: false,
     holds: "event feed (ids only)",
+    purge: "per the /ops retention setting (default: kept indefinitely — Aman; counsel to confirm)",
   },
   {
     table: "ops.partner_webhook_deliveries",
@@ -664,6 +676,7 @@ export const DATA_INVENTORY: readonly TableEntry[] = [
     sensitivity: "internal",
     personal: false,
     holds: "delivery attempts (ids, HTTP status)",
+    purge: "per the /ops retention setting (default: kept indefinitely — Aman; counsel to confirm)",
   },
   {
     table: "ops.rate_limit_counters",

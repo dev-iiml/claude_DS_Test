@@ -7,6 +7,7 @@ import {
   providerConfigs,
   providerRoutes,
   providerRuntime,
+  users,
 } from "@/db/schema";
 import type { DbExecutor } from "@/db/types";
 import { recordAuditEvent } from "@/modules/audit";
@@ -16,12 +17,14 @@ import type { ProviderKind, ProviderMode } from "@/providers/types";
 import {
   FEATURE_SWITCHES,
   PLATFORM_LIMITS,
+  RETENTION_SETTINGS,
   changeExpiresAt,
   requiresApproval,
   type ApprovalContext,
   type ChangeAction,
   type FeatureSwitchKey,
   type PlatformLimitKey,
+  type RetentionSettingKey,
 } from "./domain";
 import { invalidateRoutingCache } from "./router";
 import type { ChangeInput } from "./schemas";
@@ -234,6 +237,23 @@ async function prepare(deps: ChangeDeps, input: ChangeInput): Promise<PreparedCh
         baseConfigVersion: null,
       };
     }
+    case "set_retention": {
+      const key = input.setting as RetentionSettingKey;
+      const def = RETENTION_SETTINGS[key];
+      if (input.days < def.min || input.days > def.max)
+        throw invalid(`Choose from ${def.min} to ${def.max} days (0 = ${def.zeroMeans.toLowerCase()}).`);
+      const [row] = await db.select().from(platformLimits).where(eq(platformLimits.key, key)).limit(1);
+      if ((row?.value ?? def.default) === input.days) throw invalid("That's the current value.");
+      return {
+        action: input.action,
+        kind: def.kind,
+        configId: null,
+        payload: { setting: key, days: input.days },
+        approval: { action: input.action },
+        baseRouteVersion: row?.version ?? 0,
+        baseConfigVersion: null,
+      };
+    }
     case "pause_kind":
     case "resume_kind": {
       const route = await routeFor(db, input.kind);
@@ -382,6 +402,20 @@ async function apply(
       }
       return { configId: null };
     }
+    case "set_retention": {
+      const key = String(p.setting);
+      const [row] = await tx.select().from(platformLimits).where(eq(platformLimits.key, key)).for("update");
+      if ((row?.version ?? 0) !== req.baseRouteVersion) return "superseded";
+      if (row) {
+        await tx
+          .update(platformLimits)
+          .set({ value: Number(p.days), version: row.version + 1, updatedBy: req.requestedBy })
+          .where(eq(platformLimits.key, key));
+      } else {
+        await tx.insert(platformLimits).values({ key, value: Number(p.days), version: 1, updatedBy: req.requestedBy });
+      }
+      return { configId: null };
+    }
     case "pause_kind":
     case "resume_kind": {
       const [route] = await tx.select().from(providerRoutes).where(eq(providerRoutes.kind, req.kind)).for("update");
@@ -426,6 +460,25 @@ export async function listFeatureSwitches(db: DbExecutor) {
   }));
 }
 
+/** A retention setting in days (its default when never set). 0 means the setting's `zeroMeans`. */
+export async function retentionDays(db: DbExecutor, key: RetentionSettingKey): Promise<number> {
+  const [row] = await db
+    .select({ value: platformLimits.value })
+    .from(platformLimits)
+    .where(eq(platformLimits.key, key))
+    .limit(1);
+  return row?.value ?? RETENTION_SETTINGS[key].default;
+}
+
+export async function listRetentionSettings(db: DbExecutor) {
+  const rows = await db.select().from(platformLimits);
+  return (Object.keys(RETENTION_SETTINGS) as RetentionSettingKey[]).map((key) => ({
+    key,
+    ...RETENTION_SETTINGS[key],
+    days: rows.find((r) => r.key === key)?.value ?? RETENTION_SETTINGS[key].default,
+  }));
+}
+
 /** A control-plane limit (its default when never set). */
 export async function platformLimit(db: DbExecutor, key: PlatformLimitKey): Promise<number> {
   const [row] = await db
@@ -450,6 +503,11 @@ export async function proposeChange(
   input: { actorId: string; change: ChangeInput; reason: string },
 ): Promise<{ id: string; status: "pending" | "applied" }> {
   const now = deps.now ?? new Date();
+  if (input.change.action === "set_retention") {
+    // Retention is a super admin's call (Aman); a second admin approves it.
+    const [actor] = await deps.db.select({ role: users.role }).from(users).where(eq(users.id, input.actorId));
+    if (actor?.role !== "super_admin") throw invalid("Only a super admin can propose a retention change.");
+  }
   const prepared = await prepare(deps, input.change);
   const approvalRequired = requiresApproval(prepared.approval);
   const base = {

@@ -16,6 +16,7 @@ import { storeNotices } from "@/modules/brand-work/notices";
 import { bankDataPermissionNotices } from "@/modules/financial-eligibility/brand-payment-match";
 
 import type { JobHandlers } from "./runner";
+import { applyRetention } from "@/modules/privacy/retention-purge";
 
 /**
  * What each job type does. Handlers are idempotent sweeps over the owning
@@ -25,6 +26,7 @@ import type { JobHandlers } from "./runner";
 export const JOB_HANDLERS: JobHandlers = {
   expire_stale_applications: async ({ db, now }) => ({ expired: await expireStaleApplications({ db, now }) }),
   process_deferred_erasures: async ({ db, now }) => processDeferredErasures({ db, now }),
+  retention_purge: async ({ db, now }) => applyRetention({ db, now }),
   purge_expired_fi_data: async ({ db, now }) => purgeExpiredFiData({ db, now }),
   process_lender_proposals: async ({ db, now }) => {
     const routing = { db, production: process.env.APP_ENV === "production" };
