@@ -57,10 +57,10 @@ test.describe("Verified Creator Passport", () => {
     await page.getByRole("button", { name: "Publish my Passport" }).click();
     await expect(page.getByText("Your Passport is live.")).toBeVisible();
 
-    // Live preview: switching to "An unlocker" shows the brand; the stranger view never does.
+    // Live preview: switching to "Unlocked view" shows the brand; the public view never does.
     const preview = page.getByRole("region", { name: "Preview" });
     await expect(preview).not.toContainText("Wanderlane");
-    await preview.getByRole("radio", { name: "An unlocker" }).check();
+    await preview.getByRole("radio", { name: "Unlocked view" }).check();
     await expect(preview).toContainText("Wanderlane Luggage");
     await expect(preview).not.toContainText("Peakline");
 

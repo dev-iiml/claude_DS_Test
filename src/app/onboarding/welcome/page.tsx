@@ -23,7 +23,7 @@ export default async function WelcomeStep() {
           are, what you create and how you operate.
         </li>
         <li className="border-l-2 border-line-strong pl-4">
-          Your progress is saved after every step, so you can stop and come back.
+          Each step is saved when you continue, so you can stop between steps and come back.
         </li>
         <li className="border-l-2 border-line-strong pl-4">
           Financial eligibility is a separate, optional step later — with its own consent.

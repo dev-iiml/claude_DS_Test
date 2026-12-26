@@ -63,7 +63,7 @@ export default async function PublicPassportPage({ params, searchParams }: PageP
             {q.reported === "1" ? <Alert tone="success">Thanks — CreatorCo will review this page.</Alert> : null}
             {viewer.isOwner ? (
               <Alert tone="info">
-                This is your public Passport as a stranger sees it. Preview the unlocked tier from Passport → Sharing.
+                This is your public Passport as the public sees it. Preview the unlocked tier from Passport → Sharing.
               </Alert>
             ) : null}
             {viewer.access === "unlocked" ? (

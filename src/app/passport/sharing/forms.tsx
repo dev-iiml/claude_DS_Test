@@ -219,8 +219,8 @@ export function FieldsForm({
             name="preview-as"
             legend="Preview as"
             options={[
-              { value: "locked", label: "A stranger" },
-              { value: "unlocked", label: "An unlocker" },
+              { value: "locked", label: "Public view" },
+              { value: "unlocked", label: "Unlocked view" },
             ]}
             value={as}
             onChange={(v) => setAs(v as "locked" | "unlocked")}
@@ -259,7 +259,7 @@ export function OptionsForm({
         <SwitchRow
           name="includePrivateInTotals"
           label="Count private work in totals"
-          description="Private collaborations never appear by name. When on, they count towards brand-work numbers and bands."
+          description="Private collaborations never appear by name. When on, they still count in numbers such as “5 brand collaborations” and in bands, so those numbers can be higher than the brands people see."
           defaultChecked={includePrivateInTotals}
         />
       </div>
@@ -301,7 +301,7 @@ export function AudienceForm({
           name="audience"
           value="code_holders_and_verified_brands"
           label="Code holders and verified brands"
-          description="Brands and agencies CreatorCo has verified can also unlock. Every unlock appears in your access log."
+          description="Any brand or agency CreatorCo has verified can also unlock — you don't choose which ones. Every unlock appears in your access log with the organisation's name."
           checked={choice === "code_holders_and_verified_brands"}
           onChange={() => setChoice("code_holders_and_verified_brands")}
         />

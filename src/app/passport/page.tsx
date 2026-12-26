@@ -61,7 +61,7 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
 
   return (
     <CreatorShell>
-      <PageHeader title="Passport" description="Your verified creator-professional identity." />
+      <PageHeader title="Passport" description="Your creator profile and the evidence behind it." />
 
       {banner ? (
         <Alert tone={banner.tone} className="mb-6">
@@ -107,7 +107,7 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
           <ListGroup
             id="sharing"
             label="Public Passport"
-            footer="You choose what everyone sees and what only people you trust can unlock."
+            footer="You choose what everyone sees, and who can unlock more: people you give a code to and, if you allow it, verified brands."
           >
             {sharing.published && sharing.slug ? (
               <ListRow

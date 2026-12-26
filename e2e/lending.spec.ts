@@ -99,6 +99,21 @@ test.describe("partner lender (Stage 12)", () => {
     const badge = hasOffer ? "Offer ready" : "Decision ready";
     // Reachable from the dashboard and from Past checks, not only by URL.
     await expect(page.getByText(badge)).toBeVisible();
+    // Starting a new check doesn't hide the decision on the shared one; the new check is the second action.
+    const consent = await (
+      await request.get("/api/v1/consents/financial_eligibility", { headers: check.headers })
+    ).json();
+    const draft = await (
+      await request.post("/api/v1/eligibility", {
+        headers: check.headers,
+        data: { consentDefinitionId: consent.definition.id, agree: true },
+      })
+    ).json();
+    await page.reload();
+    await expect(page.getByText(badge)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Continue your new check" })).toBeVisible();
+    await request.delete(`/api/v1/eligibility/${draft.id}`, { headers: check.headers });
+    await page.reload();
     await page.getByRole("link", { name: hasOffer ? "View your offer" : "View the decision" }).click();
     await expect(page).toHaveURL(new RegExp(`/eligibility/${check.id}$`));
     await page.goto("/eligibility");
