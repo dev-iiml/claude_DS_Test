@@ -41,7 +41,7 @@ export default async function AccessCodesPage({ searchParams }: PageProps<"/pass
       <BackLink href="/passport/sharing" label="Sharing" />
       <PageHeader
         title="Access codes"
-        description="Give a code to someone you choose. With it they can unlock the details you share with unlockers, for up to a day at a time."
+        description="Give a code to someone you choose. With it they can unlock the details you share with unlockers, for up to a day at a time. Anyone with a code can pass it on — revoke it to stop it working."
       />
       {q.notice === "revoked" ? (
         <Alert tone="success" className="mb-6">

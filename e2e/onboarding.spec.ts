@@ -107,13 +107,16 @@ test.describe("Cohort A0 creator journey", () => {
     const card = page.getByRole("figure", { name: /membership card for Riya Frames/ });
     await expect(card.getByText("@riya.frames.e2e")).toBeVisible();
     await expect(card.getByText(/^CC [0-9A-F]{4} [0-9A-F]{4}$/)).toBeVisible();
-    await expect(page.getByRole("link", { name: /Connect a social account/ })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Connect .+ to verify your creator activity|Connect a creator account/ }),
+    ).toBeVisible();
     await expect(page.getByText("Creator Status: Member")).toBeAttached();
     await expect(page.getByRole("link", { name: "Check financial eligibility" })).toBeVisible();
     // Welcome (500) + verified mobile (100) Creator Points.
     // welcome 500 + verified mobile 100 + profile details 250
     await expect(page.getByText(/850 points available · Preview with sample brands/)).toBeVisible();
-    await expect(page.getByRole("progressbar", { name: "Passport completion" })).toHaveAttribute("aria-valuenow", "80");
+    // Profile details and verification are separate states (no blended completion percentage).
+    await expect(page.getByText("Profile created · Creator activity not verified yet")).toBeVisible();
     await expect(
       page
         .getByRole("navigation", { name: "Tabs" })

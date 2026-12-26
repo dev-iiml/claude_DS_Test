@@ -5,12 +5,14 @@ import { BackLink, ListGroup, ListRow, PageHeader, StatusBadge } from "@/compone
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { getDb } from "@/db";
+import { getServerEnv } from "@/lib/env";
 import { CONSENT_KEYS } from "@/modules/consent";
 import { isFeatureEnabled } from "@/modules/integrations/change-service";
 import { ownerPreviewMaterial } from "@/modules/public-passport/page-service";
 import { getSharingState } from "@/modules/public-passport/settings-service";
 
 import { requireMember } from "../../_lib/member";
+import { CopyButton } from "../../_components/copy-button";
 import { CreatorShell } from "../../_components/creator-shell";
 import { pendingConsent } from "../brand-work/_lib";
 import { removePhotoAction, unpublishAction } from "./actions";
@@ -64,7 +66,7 @@ export default async function SharingPage({ searchParams }: PageProps<"/passport
       <BackLink href="/passport" label="Passport" />
       <PageHeader
         title="Sharing"
-        description="A public page for your verified creator profile. You choose what everyone sees and what only people you trust can unlock."
+        description="A public page for your creator profile. You choose what everyone sees, and who can unlock more: people you give a code to and, if you allow it, any brand CreatorCo has verified."
       />
 
       {notice ? (
@@ -93,8 +95,9 @@ export default async function SharingPage({ searchParams }: PageProps<"/passport
           {state.published && p.slug ? (
             <div className="flex flex-col gap-5">
               <ListGroup id="live-link" label="Link">
-                <ListRow href={`/p/${p.slug}`} label={`/p/${p.slug}`} detail="Opens your page as a stranger sees it" />
+                <ListRow href={`/p/${p.slug}`} label={`/p/${p.slug}`} detail="Opens your page as the public sees it" />
               </ListGroup>
+              <CopyButton value={new URL(`/p/${p.slug}`, getServerEnv().APP_URL).toString()} label="Copy link" />
               <SlugForm slug={p.slug} />
               <form action={unpublishAction}>
                 <Button type="submit" variant="secondary">

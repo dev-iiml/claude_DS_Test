@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { initialFormState } from "@/lib/forms";
 import { CODE_EXPIRY_DAYS } from "@/modules/public-passport/domain";
 
+import { CopyButton } from "../../../_components/copy-button";
 import { createCodeAction, type CodeFormState } from "../actions";
 
 const dayMonth = new Intl.DateTimeFormat("en-IN", {
@@ -30,6 +31,9 @@ export function CodeForm() {
           <p className="mt-1 font-mono text-title-3 tracking-wider select-all" data-testid="new-access-code">
             {state.created.display}
           </p>
+          <div className="mt-2">
+            <CopyButton value={state.created.display} label="Copy code" />
+          </div>
           <p className="mt-2">
             Copy it now — it won&apos;t be shown again. It works until{" "}
             {dayMonth.format(new Date(state.created.expiresAt))}.

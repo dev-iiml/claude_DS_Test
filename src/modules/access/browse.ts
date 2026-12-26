@@ -23,7 +23,7 @@ export const ACCESS_SHOW_LABELS: Record<AccessShow, string> = {
 };
 
 export const ACCESS_SORT_LABELS: Record<AccessSort, string> = {
-  recommended: "Recommended",
+  recommended: "Available first",
   closing: "Closing soon",
   points_low: "Fewest points",
   points_high: "Most points",

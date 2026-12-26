@@ -7,7 +7,6 @@ import {
   ListRow,
   MembershipCard,
   PageHeader,
-  ProgressMeter,
   SectionHeading,
   StatusBadge,
 } from "@/components/creatorco";
@@ -36,10 +35,9 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
   const { user, passport } = await requireMember();
   const view = await getCreatorDashboard(getDb(), user.userId);
   const openCheck = await getOpenApplication({ db: getDb() }, user.userId);
-  // Without an open check, the latest check shared with a partner lender (its decision, once reviewed).
-  const sentCheck = openCheck
-    ? null
-    : ((await listApplications(getDb(), user.userId)).find((a) => a.status === "submitted") ?? null);
+  // The latest check shared with a partner lender (its decision, once reviewed). Looked up even when a newer check is
+  // open, so starting a new check never hides an offer or decision on an earlier one.
+  const sentCheck = (await listApplications(getDb(), user.userId)).find((a) => a.status === "submitted") ?? null;
   const sentView = sentCheck
     ? await getCreatorLenderView(getDb(), { userId: user.userId, applicationId: sentCheck.id })
     : null;
@@ -54,24 +52,51 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
   const featured = [...opportunities].sort((a, b) => rank(a.availability) - rank(b.availability)).slice(0, 3);
   const { welcome } = await searchParams;
 
+  const sentLink =
+    sentCheck && sentBadge ? (
+      <Link href={`/eligibility/${sentCheck.id}`}>
+        {sentBadge.label === "Offer ready"
+          ? "View your offer"
+          : sentBadge.actionable
+            ? "View the decision"
+            : "View your check"}
+      </Link>
+    ) : null;
+  const openLink = (className?: string) => (
+    <Link
+      href={openCheck?.status === "inputs_ready" ? `/eligibility/${openCheck.id}` : "/eligibility"}
+      className={className}
+    >
+      {openCheck?.status === "inputs_ready"
+        ? "Review and share"
+        : openCheck
+          ? sentCheck
+            ? "Continue your new check"
+            : "Continue your check"
+          : "Check financial eligibility"}
+    </Link>
+  );
+
   const connected = passport.accounts.filter((a) => a.status === "connected").length;
+  const declared = passport.connectablePlatforms.find((p) => p.declaredHandle);
+  // Profile details (asked in onboarding) and verification (connecting an account) are separate states.
+  const missingDetails = view ? view.completion.items.filter((i) => !i.done && i.key !== "connected") : [];
   const nextSteps = [
     connected === 0 && {
-      href: "/passport/connect",
-      label: "Connect a social account",
-      detail: "Verifies your creator activity.",
+      href: declared ? `/passport/connect?platform=${declared.code}` : "/passport/connect",
+      label: declared ? `Connect ${declared.label} to verify your creator activity` : "Connect a creator account",
+      detail: "Until then, your activity shows as self-declared.",
     },
     !passport.consents.professionalAnalytics && {
       href: "/passport/signals",
       label: "Turn on professional signals",
       detail: "Optional. See how your creator business is trending.",
     },
-    view &&
-      view.completion.percent < 100 && {
-        href: "/passport",
-        label: "Complete your Passport",
-        detail: "Add the details that are still missing.",
-      },
+    missingDetails.length > 0 && {
+      href: "/passport",
+      label: "Add missing profile details",
+      detail: missingDetails.map((i) => i.label).join(", "),
+    },
   ].filter((s): s is { href: string; label: string; detail: string } => Boolean(s));
 
   const highlights = passport.graph
@@ -87,7 +112,7 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
 
       {welcome ? (
         <Alert tone="success" className="mb-6">
-          Your Creator Professional Profile is complete. Welcome to CreatorCo.
+          Your Creator Professional Profile is created. Welcome to CreatorCo.
         </Alert>
       ) : null}
 
@@ -104,12 +129,10 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
               memberNumber={passport.memberNumber}
             />
           </Link>
-          {view ? (
-            <div className="flex items-center gap-4 px-1">
-              <ProgressMeter value={view.completion.percent} label="Passport completion" className="flex-1" />
-              <span className="text-footnote text-ink-muted tabular-nums">{view.completion.percent}% complete</span>
-            </div>
-          ) : null}
+          <p className="px-1 text-footnote text-ink-muted">
+            {missingDetails.length ? "Profile details missing" : "Profile created"} ·{" "}
+            {connected > 0 ? "Creator activity verified" : "Creator activity not verified yet"}
+          </p>
         </div>
 
         <div className="flex flex-col gap-8">
@@ -164,12 +187,12 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
               <CardTitle>Financial eligibility</CardTitle>
-              {openCheck ? (
+              {sentBadge && (sentBadge.actionable || !openCheck) ? (
+                <StatusBadge tone={sentBadge.tone}>{sentBadge.label}</StatusBadge>
+              ) : openCheck ? (
                 <StatusBadge tone={openCheck.status === "inputs_ready" ? "brand" : "info"}>
                   {openCheck.status === "inputs_ready" ? "Ready to share" : "In progress"}
                 </StatusBadge>
-              ) : sentBadge ? (
-                <StatusBadge tone={sentBadge.tone}>{sentBadge.label}</StatusBadge>
               ) : null}
             </div>
             <CardDescription>
@@ -182,25 +205,28 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
             <p className="text-subhead text-ink-muted">
               Any eligibility shown will be a CreatorCo recommendation, subject to partner-lender approval.
             </p>
-            <Button asChild variant="secondary" size="sm">
-              {sentCheck && sentBadge ? (
-                <Link href={`/eligibility/${sentCheck.id}`}>
-                  {sentBadge.label === "Offer ready"
-                    ? "View your offer"
-                    : sentBadge.actionable
-                      ? "View the decision"
-                      : "View your check"}
-                </Link>
+            {/* An offer or decision on a shared check comes first; an open check is the other action. */}
+            <div className="flex flex-wrap items-center gap-3">
+              {sentLink && (sentBadge?.actionable || !openCheck) ? (
+                <>
+                  <Button asChild variant="secondary" size="sm">
+                    {sentLink}
+                  </Button>
+                  {openCheck ? openLink("text-subhead text-gold") : null}
+                </>
               ) : (
-                <Link href={openCheck?.status === "inputs_ready" ? `/eligibility/${openCheck.id}` : "/eligibility"}>
-                  {openCheck?.status === "inputs_ready"
-                    ? "Review and share"
-                    : openCheck
-                      ? "Continue your check"
-                      : "Check financial eligibility"}
-                </Link>
+                <>
+                  <Button asChild variant="secondary" size="sm">
+                    {openLink()}
+                  </Button>
+                  {sentLink ? (
+                    <Link href={`/eligibility/${sentCheck!.id}`} className="text-subhead text-gold">
+                      View your shared check
+                    </Link>
+                  ) : null}
+                </>
               )}
-            </Button>
+            </div>
           </CardContent>
         </Card>
       </div>
