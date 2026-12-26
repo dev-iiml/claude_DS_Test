@@ -8,6 +8,7 @@ import { getDb } from "@/db";
 import { getServerEnv } from "@/lib/env";
 import { ownerPreviewMaterial } from "@/modules/public-passport/page-service";
 import { getSharingState, type SharingState } from "@/modules/public-passport/settings-service";
+import { isFeatureEnabled } from "@/modules/integrations/change-service";
 
 import { requireMember } from "../../_lib/member";
 import { CopyButton } from "../../_components/copy-button";
@@ -16,7 +17,7 @@ import { PASSPORT_SECTIONS, SectionNav } from "../../_components/section-nav";
 import { unpublishAction } from "./actions";
 import { VisibilityForm } from "./forms";
 import { draftSummary, one, SHARING_STEPS } from "./_lib";
-import { AudienceSummary, PhotoForm, SharingNotices } from "./_parts";
+import { AudienceSummary, PhotoForm, SharingExplainer, SharingNotices } from "./_parts";
 
 export const metadata: Metadata = { title: "Sharing" };
 
@@ -27,22 +28,33 @@ export default async function SharingPage({ searchParams }: PageProps<"/passport
   const { user } = await requireMember();
   const db = getDb();
   const q = await searchParams;
-  const state = await getSharingState(db, user.userId);
+  const [state, discoveryOn] = await Promise.all([
+    getSharingState(db, user.userId),
+    isFeatureEnabled(db, "brand_discovery"),
+  ]);
   const notices = <SharingNotices notice={one(q, "notice")} error={one(q, "error")} />;
   return (
     <CreatorShell>
       <SectionNav label="Passport sections" links={PASSPORT_SECTIONS} current="/passport/sharing" />
       {state.published && state.passport.slug ? (
-        <LiveSharing state={state} notices={notices} />
+        <LiveSharing state={state} notices={notices} discoveryOn={discoveryOn} />
       ) : (
-        <FirstTimeSharing state={state} notices={notices} />
+        <FirstTimeSharing state={state} notices={notices} discoveryOn={discoveryOn} />
       )}
     </CreatorShell>
   );
 }
 
 /** Not live (never published, or taken offline): step 1 of Visibility → Preview → Publish. */
-async function FirstTimeSharing({ state, notices }: { state: SharingState; notices: React.ReactNode }) {
+async function FirstTimeSharing({
+  state,
+  notices,
+  discoveryOn,
+}: {
+  state: SharingState;
+  notices: React.ReactNode;
+  discoveryOn: boolean;
+}) {
   const p = state.passport;
   const editing = state.content.editing;
   const open = await ownerPreviewMaterial(getDb(), p, new Date(), editing);
@@ -54,7 +66,7 @@ async function FirstTimeSharing({ state, notices }: { state: SharingState; notic
       <PageHeader
         eyebrow={offline ? "Offline" : undefined}
         title="Choose what people see"
-        description="A public page for your creator profile. Pick who sees each part — nothing is public until you publish."
+        description="Recommended settings are already chosen. Change anything, then preview — nothing is public until you publish."
       />
       {notices}
       <div className="flex max-w-5xl flex-col gap-8">
@@ -69,12 +81,8 @@ async function FirstTimeSharing({ state, notices }: { state: SharingState; notic
           </Alert>
         ) : null}
         <AudienceSummary tiers={editing.tiers} />
-        <section aria-labelledby="photo-heading" className="flex flex-col gap-3">
-          <h2 id="photo-heading" className="text-headline font-semibold">
-            Photo
-          </h2>
-          <PhotoForm hasPhoto={hasPhoto} live={false} />
-        </section>
+        <SharingExplainer audience={p.audience} discoverable={p.discoverable} discoveryOn={discoveryOn} />
+        <PhotoForm hasPhoto={hasPhoto} live={false} />
         <VisibilityForm
           tiers={editing.tiers}
           bio={editing.bio}
@@ -97,7 +105,15 @@ async function FirstTimeSharing({ state, notices }: { state: SharingState; notic
 }
 
 /** Live: a short management page. Pending changes come first; viewing the page never asks to republish. */
-function LiveSharing({ state, notices }: { state: SharingState; notices: React.ReactNode }) {
+function LiveSharing({
+  state,
+  notices,
+  discoveryOn,
+}: {
+  state: SharingState;
+  notices: React.ReactNode;
+  discoveryOn: boolean;
+}) {
   const p = state.passport;
   const slug = p.slug!;
   const pending = state.content.differences;
@@ -138,6 +154,7 @@ function LiveSharing({ state, notices }: { state: SharingState; notices: React.R
         </div>
 
         <AudienceSummary tiers={state.content.live.tiers} label="Live now" />
+        <SharingExplainer audience={p.audience} discoverable={p.discoverable} discoveryOn={discoveryOn} />
 
         <ListGroup label="Manage">
           <ListRow href="/passport/sharing/edit" label="What people see" detail="Bio, photo and who sees each part" />

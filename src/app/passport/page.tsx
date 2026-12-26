@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 
 import {
   CreatorStatusBadge,
@@ -12,12 +13,21 @@ import {
 } from "@/components/creatorco";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { getDb } from "@/db";
+import { getServerEnv } from "@/lib/env";
+import { listRecordsForCreator } from "@/modules/brand-work";
+import { isFeatureEnabled } from "@/modules/integrations/change-service";
+import { sharingSummary } from "@/modules/public-passport/settings-service";
 
 import { requireMember } from "../_lib/member";
 import { CreatorShell } from "../_components/creator-shell";
 import { PASSPORT_SECTIONS, SectionNav } from "../_components/section-nav";
 import { refreshAccountsAction } from "./connect-actions";
 import { CONNECT_ERROR_COPY } from "./connect/constants";
+import { PassportGuideCard } from "./_components/guide-card";
+import { PASSPORT_PROMISE, passportGuideStep } from "@/modules/passport/guide";
+import { PASSPORT_GUIDE_COOKIE, guideHiddenValue } from "./_lib/guide-cookie";
+import { showPassportGuideAction } from "./guide-actions";
 
 export const metadata: Metadata = { title: "Creator Passport" };
 
@@ -28,7 +38,6 @@ const UPDATED_COPY: Record<string, string> = {
   interests: "Your interests were updated.",
 };
 
-const monthYear = new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 const dayMonth = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 
 function notice(q: Record<string, string | string[] | undefined>) {
@@ -49,14 +58,46 @@ function notice(q: Record<string, string | string[] | undefined>) {
 }
 
 export default async function PassportPage({ searchParams }: PageProps<"/passport">) {
-  const { passport } = await requireMember();
+  const { user, passport } = await requireMember();
   const banner = notice(await searchParams);
   const connected = passport.accounts.filter((a) => a.status === "connected");
+  const db = getDb();
+  const [sharing, sharingAvailable, discoveryOn, work, store] = await Promise.all([
+    sharingSummary(db, user.userId),
+    isFeatureEnabled(db, "public_passports"),
+    isFeatureEnabled(db, "brand_discovery"),
+    listRecordsForCreator(db, user.userId),
+    cookies(),
+  ]);
+  const guideHidden = store.get(PASSPORT_GUIDE_COOKIE)?.value === guideHiddenValue(user.userId);
+  const step = passportGuideStep({
+    connectedAccounts: connected.length,
+    sharingAvailable,
+    published: sharing.published,
+    slug: sharing.slug,
+    discoveryOn,
+    discoverable: sharing.discoverable,
+  });
+  const linkUrl = sharing.slug ? new URL(`/p/${sharing.slug}`, getServerEnv().APP_URL).toString() : null;
+  // A reviewer's request is the creator's to act on — shown on its own, never as an optional setup step.
+  const changesAsked = work.filter((r) => r.verificationStatus === "needs_info");
 
   return (
     <CreatorShell>
       <SectionNav label="Passport sections" links={PASSPORT_SECTIONS} current="/passport" />
-      <PageHeader title="Passport" description="Your creator profile and the evidence behind it." />
+      <PageHeader
+        title="Passport"
+        description={PASSPORT_PROMISE}
+        action={
+          guideHidden ? (
+            <form action={showPassportGuideAction}>
+              <button type="submit" className="inline-flex min-h-touch items-center text-subhead text-gold">
+                Guide
+              </button>
+            </form>
+          ) : undefined
+        }
+      />
 
       {banner ? (
         <Alert tone={banner.tone} className="mb-6">
@@ -64,8 +105,25 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
         </Alert>
       ) : null}
 
+      {changesAsked.length ? (
+        <Alert tone="warning" title="A reviewer asked for a change" className="mb-6">
+          <ul className="flex flex-col gap-1">
+            {changesAsked.map((r) => (
+              <li key={r.id}>
+                <Link href={`/passport/brand-work/${r.id}`} className="text-gold underline-offset-2 hover:underline">
+                  {r.brandName ?? r.endBrandName}
+                </Link>
+                {r.message ? ` — ${r.message}` : ""}
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,420px)_1fr] lg:items-start">
         <div className="flex flex-col gap-8 lg:sticky lg:top-10">
+          {guideHidden ? null : <PassportGuideCard step={step} linkUrl={linkUrl} />}
+
           <MembershipCard
             displayName={passport.displayName}
             handle={passport.handle}
@@ -74,13 +132,13 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
             memberNumber={passport.memberNumber}
           />
 
-          <ListGroup id="status" label="Creator Status" footer="Professional standing — never a credit input.">
+          <ListGroup id="status" label="Creator Status">
             <ListRow
               href="/passport/status"
               label="Your Creator Status"
               detail={
                 passport.status.basis === "no_signals"
-                  ? "Connect an account to be considered — professional signals help"
+                  ? "Member for now — see how Onyx and Icon work"
                   : "See what each tier looks for"
               }
               accessory={<CreatorStatusBadge tier={passport.tier} />}
@@ -113,7 +171,11 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
                 </form>
               ) : null
             }
-            footer="Connecting reads your public profile metrics with your permission. CreatorCo never posts for you."
+            footer={
+              connected.length
+                ? undefined
+                : "Connecting reads your public metrics with your permission. CreatorCo never posts for you."
+            }
           >
             {passport.accounts.map((a) =>
               a.status === "connected" ? (
@@ -128,7 +190,7 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
                 <ListRow
                   key={a.id}
                   label={a.platformLabel}
-                  detail={`@${a.handle} · self-declared`}
+                  detail={`@${a.handle} · not verified yet`}
                   accessory={
                     a.connectable ? (
                       <Button asChild size="sm" variant="secondary" className="h-touch">
@@ -153,90 +215,49 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
                 label={<span className="text-gold">Add another {p.label} account</span>}
               />
             ))}
-            {connected.length === 0 ? (
-              <ListRow href="/passport/connect" label={<span className="text-gold">Connect an account</span>} />
-            ) : passport.connectablePlatforms.some((p) => !passport.accounts.some((a) => a.platform === p.code)) ? (
+            {connected.length === 0 ? null : passport.connectablePlatforms.some(
+                (p) => !passport.accounts.some((a) => a.platform === p.code),
+              ) ? (
               <ListRow href="/passport/connect" label={<span className="text-gold">Connect another account</span>} />
             ) : null}
           </ListGroup>
 
-          <ListGroup
-            id="about"
-            label="About you"
-            action={
-              <Link
-                href="/passport/edit/about"
-                className="-my-3 inline-flex min-h-touch items-center text-subhead text-gold"
-                aria-label="Edit about you"
-              >
-                Edit
-              </Link>
-            }
-            footer="Your legal name is private to CreatorCo."
-          >
-            <ListRow label="Display name" value={passport.displayName} />
-            <ListRow label="Legal name" value={passport.legalName} />
-            <ListRow label="Location" value={passport.location ?? "—"} />
-            <ListRow label="Languages" value={passport.languages.join(", ") || "—"} />
-          </ListGroup>
-
-          <ListGroup
-            id="creator"
-            label="Creator profile"
-            action={
-              <Link
-                href="/passport/edit/profile"
-                className="-my-3 inline-flex min-h-touch items-center text-subhead text-gold"
-                aria-label="Edit creator profile"
-              >
-                Edit
-              </Link>
-            }
-          >
-            <ListRow label="Main handle" value={passport.handle ? `@${passport.handle}` : "—"} />
+          <ListGroup id="details" label="Your details" footer="Your legal name is private to CreatorCo.">
             <ListRow
-              label="Categories"
-              value={passport.categories.map((c) => c.label).join(", ") || "—"}
-              detail={passport.categories[0] ? `Main: ${passport.categories[0].label}` : undefined}
+              href="/passport/edit/about"
+              label="About you"
+              detail={[passport.displayName, passport.location, passport.languages.join(", ")]
+                .filter(Boolean)
+                .join(" · ")}
             />
             <ListRow
-              label="Creating since"
-              value={passport.creatorSince ? monthYear.format(new Date(passport.creatorSince)) : "—"}
+              href="/passport/edit/profile"
+              label="Creator profile"
+              detail={
+                [passport.handle ? `@${passport.handle}` : null, passport.categories.map((c) => c.label).join(", ")]
+                  .filter(Boolean)
+                  .join(" · ") || "Add your handle and categories"
+              }
             />
-          </ListGroup>
-
-          <ListGroup
-            id="business"
-            label="Business"
-            action={
-              <Link
-                href="/passport/edit/business"
-                className="-my-3 inline-flex min-h-touch items-center text-subhead text-gold"
-                aria-label="Edit business"
-              >
-                Edit
-              </Link>
-            }
-          >
-            <ListRow label="Legal form" value={passport.business.legalForm ?? "—"} />
-            <ListRow label="GST" value={passport.business.gstStatus ?? "—"} />
-          </ListGroup>
-
-          <ListGroup
-            id="interests"
-            label="Interests"
-            action={
-              <Link
-                href="/passport/edit/interests"
-                className="-my-3 inline-flex min-h-touch items-center text-subhead text-gold"
-                aria-label="Edit interests"
-              >
-                Edit
-              </Link>
-            }
-          >
-            <ListRow label="PR packages" value={passport.interests.prInterest ? "On" : "Off"} />
-            <ListRow label="Travel and events" value={passport.interests.travelInterest ? "On" : "Off"} />
+            <ListRow
+              href="/passport/edit/business"
+              label="Business"
+              detail={[passport.business.legalForm, passport.business.gstStatus].filter(Boolean).join(" · ") || "—"}
+            />
+            <ListRow
+              href="/passport/edit/interests"
+              label="Interests"
+              detail={
+                passport.interests.prInterest || passport.interests.travelInterest
+                  ? [
+                      passport.interests.prInterest ? "PR packages" : null,
+                      passport.interests.travelInterest ? "Travel and events" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : "Optional — shapes what Access shows you"
+              }
+            />
           </ListGroup>
 
           {passport.activity.length ? (

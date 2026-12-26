@@ -58,6 +58,7 @@ test.describe("Access preview and Creator Points (Stage 14)", () => {
     await page.goto("/passport/status");
     await expect(page.getByRole("heading", { level: 1, name: "Creator Status" })).toBeVisible();
     await expect(page.getByText(/never affects financial eligibility/)).toBeVisible();
+    await page.getByText("What Onyx and Icon look for").click();
     await expect(page.getByRole("region", { name: "What Onyx looks for" })).toContainText("Professional reach");
 
     // Filters: search, then "You can request" hides tier-locked items.

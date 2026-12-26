@@ -107,7 +107,7 @@ describe("Creator Status rules", () => {
     expect(criterionValue(reach!)).toBe("40,000");
     expect(criterionValue(engagement!)).toBe("2.5%");
     expect(criterionValue(consistency!)).toBe("9 of 12 months");
-    expect(criterionValue(evaluateStatus(EMPTY_STATUS_INPUTS).criteria[1]!)).toBe("Not measured yet");
+    expect(criterionValue(evaluateStatus(EMPTY_STATUS_INPUTS).criteria[1]!)).toBe("Not available yet");
   });
 
   it("orders tiers Member < Onyx < Icon", () => {

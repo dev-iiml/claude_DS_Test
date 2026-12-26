@@ -34,7 +34,7 @@ import { audienceAction, changeSlugAction, contentAction, indexingAction, publis
 
 type Definition = { id: string; title: string; purpose: string; body: string; version: number };
 
-const TIER_LABELS: Record<FieldTier, string> = { public: "Everyone", unlocked: "Unlockers", hidden: "Hidden" };
+const TIER_LABELS: Record<FieldTier, string> = { public: "Everyone", unlocked: "Unlocked", hidden: "Hidden" };
 
 function ConsentCard({
   id,
@@ -228,16 +228,15 @@ export function VisibilityForm({
             })}
           </ul>
           <p className="text-footnote text-ink-muted">
-            Everyone: anyone with your link. Unlockers: people with an access code you gave them, and verified brands if
-            you allow them. Amounts only ever appear as bands, never exact figures.
+            Amounts only ever appear as ranges (bands), never exact figures.
           </p>
         </fieldset>
 
         <div className="rounded-lg bg-surface px-4 ring-1 ring-line ring-inset">
           <SwitchRow
             name="includePrivateInTotals"
-            label="Count private work in totals"
-            description="Private collaborations never appear by name. When on, they still count in numbers such as “5 brand collaborations” and in bands, so those numbers can be higher than the brands people see."
+            label="Include private collabs in your numbers"
+            description="Private collabs never appear by name. When this is on, they still count in numbers like “5 brand collaborations” and in ranges, so those numbers can be higher than the brands people see."
             defaultChecked={includePrivateInTotals}
           />
         </div>

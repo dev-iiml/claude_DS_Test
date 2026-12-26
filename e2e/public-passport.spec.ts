@@ -22,7 +22,7 @@ async function ensureConnectedAccount(page: Page) {
   await page.goto("/passport");
   const unverified = page
     .getByRole("region", { name: "Verification" })
-    .getByText("Self-declared — connect an account to verify");
+    .getByText("Added by you — connect an account to verify");
   if (await unverified.count()) {
     await page.goto("/passport/connect?platform=youtube");
     const agree = page.getByRole("checkbox", { name: /I agree to connect this account/ });
@@ -100,7 +100,7 @@ test.describe("Verified Creator Passport", () => {
     await page.getByRole("group", { name: "Who sees city" }).getByRole("radio", { name: "Everyone" }).check();
     await page
       .getByRole("group", { name: "Who sees verified handles" })
-      .getByRole("radio", { name: "Unlockers" })
+      .getByRole("radio", { name: "Unlocked" })
       .check();
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page).toHaveURL(/\/passport\/sharing\/preview\?notice=live_and_draft$/);

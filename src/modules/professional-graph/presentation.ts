@@ -161,7 +161,7 @@ export function formatFeatureValue(key: FeatureKey, value: number | boolean | nu
       return value >= 0.75 ? "Concentrated" : value >= 0.45 ? "Balanced" : "Diversified";
     case "growth_stability":
     case "engagement_stability":
-      return value >= 0.75 ? "Very steady" : value >= 0.5 ? "Steady" : value >= 0.25 ? "Variable" : "Volatile";
+      return value >= 0.75 ? "Very steady" : value >= 0.5 ? "Steady" : value >= 0.25 ? "Variable" : "Uneven";
     case "posting_consistency_12m":
       return `${Math.round(value * 100)}% of months`;
     case "highest_verified_deal":

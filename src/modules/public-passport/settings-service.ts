@@ -475,11 +475,16 @@ export async function discardDraft(db: Database, input: { userId: string }) {
 /** For the Passport home card and prompts: whether the passport is live, without creating a draft. */
 export async function sharingSummary(db: DbExecutor, userId: string, now = new Date()) {
   const [row] = await db
-    .select({ status: publicPassports.status, slug: publicPassports.slug })
+    .select({ status: publicPassports.status, slug: publicPassports.slug, discoverable: publicPassports.discoverable })
     .from(publicPassports)
     .where(eq(publicPassports.userId, userId))
     .limit(1);
   const published =
     row?.status === "published" && (await hasValidConsent(db, userId, CONSENT_KEYS.publicPassport, now));
-  return { published, slug: published ? (row?.slug ?? null) : null };
+  return {
+    published,
+    slug: published ? (row?.slug ?? null) : null,
+    /** The creator opted in to Brand Discover (it also needs the `brand_discovery` switch on). */
+    discoverable: published && Boolean(row?.discoverable),
+  };
 }

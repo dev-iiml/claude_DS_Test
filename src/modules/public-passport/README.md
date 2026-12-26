@@ -111,3 +111,7 @@ brand-org GSTIN fingerprints.
 4. Daily unlock quota 50 per organisation (`/ops` platform limit; partnerships can set lower per org).
 5. No verified brand-work record is required to publish.
 6. Brand members see creator-chosen bands only (written into PROJECT_KNOWLEDGE.md and CLAUDE.md).
+
+**Example Passport (Dec 2026).** `example.ts` holds a fictional creator ("Meher Example", brands suffixed "(example)",
+no amounts) rendered through `buildPassportView` with the default tiers at `/passport/example` and
+`GET /api/v1/passport/example`, so creators see the outcome before setting theirs up.

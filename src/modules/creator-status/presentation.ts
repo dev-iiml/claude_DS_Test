@@ -38,7 +38,7 @@ export function criterionRequirement(c: CriterionResult): string {
 
 /** The creator's own value for a criterion, or why it's missing. */
 export function criterionValue(c: CriterionResult): string {
-  if (c.state === "missing") return "Not measured yet";
+  if (c.state === "missing") return "Not available yet";
   if (c.value === null) return c.state === "met" ? "Met" : "Not met";
   switch (c.key) {
     case "verified_activity":

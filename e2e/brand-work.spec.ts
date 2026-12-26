@@ -60,11 +60,13 @@ test.describe("Verified brand work (Stage 18)", () => {
     await page.getByRole("link", { name: "Add brand work" }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: "Add brand work" })).toBeVisible();
     await page.getByLabel("Brand", { exact: true }).fill(brand);
-    await page.getByRole("radio", { name: "The brand directly" }).check();
     await page.getByRole("checkbox", { name: "Instagram" }).check();
     await page.getByRole("checkbox", { name: "Reel", exact: true }).check();
     await page.getByLabel("What was the work?").fill("Two reels for a fictional skincare launch");
     await page.getByLabel("When was the work?").fill("2026-06-01");
+    // Billing, industry, invoice date and amount are optional and folded under "More details".
+    await page.getByText("More details").click();
+    await expect(page.getByRole("radio", { name: "The brand directly" })).toBeChecked();
     await page.getByLabel("Invoice date").fill("2026-06-05");
     await page.getByLabel("Invoice amount (₹)").fill("40000");
     await page.getByRole("checkbox", { name: /I agree to CreatorCo storing and verifying/ }).check();

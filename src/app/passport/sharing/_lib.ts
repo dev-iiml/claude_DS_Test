@@ -51,7 +51,7 @@ export function whoSeesWhat(tiers: FieldTiers) {
   };
 }
 
-export const countLabel = (n: number) => (n === 1 ? "1 part" : `${n} parts`);
+export const countLabel = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 /** What a pending draft changes, in words. */
 export function draftSummary(d: NonNullable<EditingState["differences"]>): string[] {

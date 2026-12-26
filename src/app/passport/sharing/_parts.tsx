@@ -33,11 +33,52 @@ export function AudienceSummary({ tiers, label = "Who sees what" }: { tiers: Fie
     <ListGroup label={label}>
       <ListRow label="Everyone with your link" value={countLabel(s.everyone.length)} detail={s.everyone.join(" · ")} />
       <ListRow
-        label="Also people you unlock"
+        label="Also people who unlock"
         value={countLabel(s.unlockers.length)}
         detail={s.unlockers.join(" · ") || "Nothing extra"}
       />
       <ListRow label="Hidden from everyone" value={countLabel(s.hidden.length)} detail={s.hidden.join(" · ") || "—"} />
+    </ListGroup>
+  );
+}
+
+/**
+ * How people reach the page (Dec 2026): opening the link, unlocking more, and Brand Discover — reflecting the actual
+ * settings. Discover is off for everyone unless the `/ops` switch is on.
+ */
+export function SharingExplainer({
+  audience,
+  discoverable,
+  discoveryOn,
+}: {
+  audience: "code_holders_only" | "code_holders_and_verified_brands";
+  discoverable: boolean;
+  discoveryOn: boolean;
+}) {
+  return (
+    <ListGroup id="how-people-see" label="How people see your Passport">
+      <ListRow
+        label="Someone opens your link"
+        detail="They see what's set to Everyone. You choose who gets the link."
+      />
+      <ListRow
+        label="Someone unlocks more"
+        detail={
+          audience === "code_holders_and_verified_brands"
+            ? "They also see what's set to Unlocked — code holders and verified brands."
+            : "They also see what's set to Unlocked — only people you give a code to."
+        }
+      />
+      <ListRow
+        label="A brand searches in Brand Discover"
+        detail={
+          !discoveryOn
+            ? "Off during the pilot — brands can't search for creators."
+            : discoverable
+              ? "You're listed — verified brands can find your public view."
+              : "You're not listed. Opt in under Who can unlock."
+        }
+      />
     </ListGroup>
   );
 }
@@ -53,14 +94,14 @@ export function PhotoForm({ hasPhoto, live }: { hasPhoto: boolean; live: boolean
       className="flex scroll-mt-24 flex-col gap-3"
     >
       <label htmlFor="photo-file" className="text-subhead font-medium">
-        Upload a photo <span className="font-normal text-ink-subtle">JPEG or PNG, up to 3 MB</span>
+        Photo <span className="font-normal text-ink-subtle">Optional · JPEG or PNG, up to 3 MB</span>
       </label>
       <input
         id="photo-file"
         name="file"
         type="file"
         accept="image/jpeg,image/png"
-        className="min-h-touch text-subhead"
+        className="min-h-touch text-subhead text-ink-muted file:mr-3 file:h-touch file:cursor-pointer file:rounded-full file:border-0 file:bg-elevated file:px-4 file:text-subhead file:font-medium file:text-ink file:ring-1 file:ring-line file:ring-inset"
         required
       />
       {live ? (

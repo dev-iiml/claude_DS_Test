@@ -13,7 +13,7 @@ import { PASSPORT_SECTIONS, SectionNav } from "@/app/_components/section-nav";
 
 import { EnableSignalsForm } from "./enable-form";
 
-export const metadata: Metadata = { title: "Professional signals" };
+export const metadata: Metadata = { title: "Insights" };
 
 const GROUPS = [
   { key: "career", label: "Career" },
@@ -23,7 +23,15 @@ const GROUPS = [
   { key: "brand_work", label: "Brand work" },
 ] as const;
 
-const SOURCE_LABEL: Record<string, string> = { verified: "Verified", declared: "Self-declared", derived: "Calculated" };
+const SOURCE_LABEL: Record<string, string> = { verified: "Verified", declared: "Added by you", derived: "Calculated" };
+
+/** The few measures a creator looks for first (Dec 2026); everything else opens on demand, with source and confidence. */
+const HEADLINE: FeatureKey[] = [
+  "professional_longevity_months",
+  "total_audience",
+  "engagement_rate_3m",
+  "verified_brand_count",
+];
 const SOURCE_TONE = { verified: "success", declared: "neutral", derived: "info" } as const;
 
 const dateTime = new Intl.DateTimeFormat("en-IN", {
@@ -45,13 +53,13 @@ export default async function SignalsPage({ searchParams }: PageProps<"/passport
     <CreatorShell>
       <SectionNav label="Passport sections" links={PASSPORT_SECTIONS} current="/passport/signals" />
       <PageHeader
-        title="Professional signals"
-        description="How your creator business is trending, computed from your profile and connected accounts."
+        title="Insights"
+        description="How your creator business is trending, from your connected accounts and verified brand work."
       />
 
       {q.enabled ? (
         <Alert tone="success" className="mb-6">
-          Professional signals are on.
+          Insights are on.
         </Alert>
       ) : null}
 
@@ -68,57 +76,90 @@ export default async function SignalsPage({ searchParams }: PageProps<"/passport
               <EnableSignalsForm definition={passport.consents.analyticsDefinition} />
             </div>
           ) : (
-            <EmptyState title="Not available yet" description="Professional signals aren't available right now." />
+            <EmptyState title="Not available yet" description="Insights aren't available right now." />
           )
         ) : !graph ? (
-          <EmptyState title="No signals yet" description="Connect an account and we'll compute your first signals." />
+          <EmptyState title="No insights yet" description="Connect an account and we'll compute your first insights." />
         ) : (
           <div className="flex flex-col gap-8">
-            {GROUPS.map((g) => {
-              const items = graph.features.filter((f) => FEATURE_COPY[f.key as FeatureKey]?.group === g.key);
-              if (!items.length) return null;
-              if (g.key === "brand_work" && !graph.features.find((f) => f.key === "verified_brand_count")?.value) {
+            <ul aria-label="Highlights" className="grid grid-cols-2 gap-3">
+              {HEADLINE.map((key) => {
+                const f = graph.features.find((x) => x.key === key);
+                const copy = FEATURE_COPY[key];
+                const noBrandWork = key === "verified_brand_count" && !f?.value;
                 return (
-                  <ListGroup key={g.key} id={`group-${g.key}`} label={g.label}>
-                    <ListRow
-                      href="/passport/brand-work"
-                      label="No verified brand work yet"
-                      detail="Add collaborations with brands and back them with documents to see these signals."
-                    />
-                  </ListGroup>
+                  <li key={key} className="flex flex-col gap-1 rounded-card bg-surface p-4 ring-1 ring-line ring-inset">
+                    <span className="text-footnote text-ink-muted">{copy.label}</span>
+                    {noBrandWork ? (
+                      <Link href="/passport/brand-work" className="text-subhead text-gold">
+                        Add brand work
+                      </Link>
+                    ) : (
+                      <span className="text-title-2 font-semibold tracking-tight">
+                        {f ? formatFeatureValue(key, f.value) : "—"}
+                      </span>
+                    )}
+                    <span className="text-footnote leading-snug text-ink-subtle">{copy.explain}</span>
+                  </li>
                 );
-              }
-              return (
-                <ListGroup key={g.key} id={`group-${g.key}`} label={g.label}>
-                  {items.map((f) => {
-                    const copy = FEATURE_COPY[f.key];
+              })}
+            </ul>
+
+            <details className="group flex flex-col gap-6">
+              <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between rounded-card bg-surface px-4 text-subhead ring-1 ring-line ring-inset [&::-webkit-details-marker]:hidden">
+                <span>All insights, with where each comes from</span>
+                <span aria-hidden="true" className="text-ink-subtle transition-transform group-open:rotate-90">
+                  ›
+                </span>
+              </summary>
+              <div className="mt-6 flex flex-col gap-8">
+                {GROUPS.map((g) => {
+                  const items = graph.features.filter((f) => FEATURE_COPY[f.key as FeatureKey]?.group === g.key);
+                  if (!items.length) return null;
+                  if (g.key === "brand_work" && !graph.features.find((f) => f.key === "verified_brand_count")?.value) {
                     return (
-                      <ListRow
-                        key={f.key}
-                        label={copy.label}
-                        detail={
-                          <span className="flex flex-col gap-1.5">
-                            <span>{copy.explain}</span>
-                            <span className="flex flex-wrap gap-1.5">
-                              <StatusBadge tone={SOURCE_TONE[f.source as keyof typeof SOURCE_TONE] ?? "neutral"}>
-                                {SOURCE_LABEL[f.source] ?? "Calculated"}
-                              </StatusBadge>
-                              <StatusBadge>{`${f.confidence[0]!.toUpperCase()}${f.confidence.slice(1)} confidence`}</StatusBadge>
-                            </span>
-                          </span>
-                        }
-                        value={formatFeatureValue(f.key, f.value)}
-                      />
+                      <ListGroup key={g.key} id={`group-${g.key}`} label={g.label}>
+                        <ListRow
+                          href="/passport/brand-work"
+                          label="No verified brand work yet"
+                          detail="Add collaborations with brands and back them with documents to see these signals."
+                        />
+                      </ListGroup>
                     );
-                  })}
-                </ListGroup>
-              );
-            })}
+                  }
+                  return (
+                    <ListGroup key={g.key} id={`group-${g.key}`} label={g.label}>
+                      {items.map((f) => {
+                        const copy = FEATURE_COPY[f.key];
+                        return (
+                          <ListRow
+                            key={f.key}
+                            label={copy.label}
+                            detail={
+                              <span className="flex flex-col gap-1.5">
+                                <span>{copy.explain}</span>
+                                <span className="flex flex-wrap gap-1.5">
+                                  <StatusBadge tone={SOURCE_TONE[f.source as keyof typeof SOURCE_TONE] ?? "neutral"}>
+                                    {SOURCE_LABEL[f.source] ?? "Calculated"}
+                                  </StatusBadge>
+                                  <StatusBadge>{`${f.confidence[0]!.toUpperCase()}${f.confidence.slice(1)} confidence`}</StatusBadge>
+                                </span>
+                              </span>
+                            }
+                            value={formatFeatureValue(f.key, f.value)}
+                          />
+                        );
+                      })}
+                    </ListGroup>
+                  );
+                })}
+              </div>
+            </details>
 
             <div className="flex flex-col gap-1 px-1 text-footnote leading-snug text-ink-subtle">
               <p>
-                These signals describe your creator business. They are not a credit score, and they are never shared
-                with a financial partner without your separate consent.
+                Insights describe your creator business. They are not a credit score and are never shared with a
+                financial partner without your separate consent.
               </p>
               <p>
                 Updated {dateTime.format(graph.computedAt)} · from {graph.snapshotCount} monthly snapshots

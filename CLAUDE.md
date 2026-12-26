@@ -56,6 +56,15 @@ metrics and Professional Graph signals are out of use at once (`consent/erasure-
 `claude/social-data-vendors-and-platform-terms.md` in the Project — Meta's Platform Terms bar using Platform Data for
 credit eligibility; open with counsel before any live social adapter feeds underwriting.
 
+Passport guide (Dec 2026, Aman + Codex review): Overview leads with what Passport gives a creator and a dismissible
+"Get started with Passport" card with ONE next step from real state (`modules/passport/guide.ts`: connect → preview →
+live link with the honest Brand Discover state; never a completion score; hiding is a device cookie). "See an example"
+opens a clearly fictional Passport (`public-passport/example.ts`, rendered through `view.ts`). Profile, business and
+interests sit under "Your details"; Insights leads with four highlights (the rest on demand, with source and
+confidence); Creator Status shows the next step and folds the other tier's criteria; Sharing explains link vs unlock vs
+Discover; brand work folds optional fields ("More details") and explains who sees uploaded files. Field labels stay
+aligned with the published consent wording ("bands", "unlocked", "access code").
+
 Shorter sign-up (Dec 2026, Aman): You and your work → Business and consent (Cohort A0 check before membership; the
 Creator Profile consent completes it) → Choose a goal (shapes Home's next step on that visit; nothing stored).
 Professional interests are no longer a sign-up step (`ONBOARDING_STEPS` = about, profile, business, consent); Access

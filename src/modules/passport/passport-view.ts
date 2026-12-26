@@ -160,8 +160,8 @@ export async function getPassport(db: DbExecutor, userId: string) {
           label: "Legal name",
           state: "declared",
           detail: user?.mobileVerifiedAt
-            ? "Self-declared — look it up from your PAN"
-            : "Self-declared — verify your mobile to match it",
+            ? "Added by you — look it up from your PAN"
+            : "Added by you — verify your mobile to match it",
           href: ABOUT,
         },
     gstFor(profile.gstStatus, gstRegistration?.registrationStatus ?? null),
@@ -177,7 +177,7 @@ export async function getPassport(db: DbExecutor, userId: string) {
           key: "social",
           label: "Creator activity",
           state: "declared",
-          detail: "Self-declared — connect an account to verify",
+          detail: "Added by you — connect an account to verify",
           href: "/passport/connect",
         },
   ];
@@ -262,7 +262,7 @@ function gstFor(declared: string | null, registry: string | null): PassportVerif
     }
     return { ...base, state: "declared", detail: "Registered — not yet checked against the registry" };
   }
-  if (declared === "not_registered") return { ...base, state: "declared", detail: "Not registered (self-declared)" };
+  if (declared === "not_registered") return { ...base, state: "declared", detail: "Not registered (added by you)" };
   if (declared === "unknown_requires_review")
     return { ...base, state: "attention", detail: "Unsure — we'll help you confirm" };
   return { ...base, state: "missing", detail: "Not declared" };

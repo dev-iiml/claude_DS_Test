@@ -108,7 +108,7 @@ export default async function AccountDetailPage({ params }: PageProps<"/passport
           <form action={disconnectAccountAction} className="mt-3 flex flex-col gap-2">
             <input type="hidden" name="accountId" value={account.id} />
             <p className="text-subhead text-ink-muted">
-              We&rsquo;ll stop reading this account. If you declared it, it stays on your Passport as self-declared.
+              We&rsquo;ll stop reading this account. If you declared it, it stays on your Passport as added by you.
             </p>
             <Button type="submit" variant="destructive" size="lg" className="w-full sm:w-auto">
               Yes, disconnect {account.platformLabel}

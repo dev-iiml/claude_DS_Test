@@ -27,6 +27,7 @@ import { PageTitle } from "../../../_components/page-title";
 import { pendingConsent } from "../_lib";
 import { ConfirmationForm, DeleteDraftForm } from "./forms";
 import { RecordSummary } from "./summary";
+import { EvidenceHelp } from "./evidence-help";
 
 export const metadata: Metadata = { title: "Brand work" };
 
@@ -183,6 +184,7 @@ export default async function BrandWorkRecordPage({ params, searchParams }: Page
             className="flex scroll-mt-24 flex-col gap-4 rounded-lg bg-surface p-4 ring-1 ring-line ring-inset"
           >
             <p className="text-body font-medium">{canUploadEvidence ? "Add a document" : "Upload remittance advice"}</p>
+            {canUploadEvidence ? <EvidenceHelp /> : null}
             {kinds.length > 1 ? (
               <label className="flex flex-col gap-1">
                 <span className="text-footnote text-ink-muted">Document type</span>
@@ -208,7 +210,7 @@ export default async function BrandWorkRecordPage({ params, searchParams }: Page
                 name="file"
                 accept="application/pdf,image/jpeg,image/png"
                 required
-                className="text-subhead"
+                className="min-h-touch text-subhead text-ink-muted file:mr-3 file:h-touch file:cursor-pointer file:rounded-full file:border-0 file:bg-elevated file:px-4 file:text-subhead file:font-medium file:text-ink file:ring-1 file:ring-line file:ring-inset"
               />
             </label>
             <div>

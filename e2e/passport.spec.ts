@@ -19,9 +19,9 @@ test.describe("Creator Passport, social connection and professional signals", ()
     await page.goto("/passport");
     await expect(page.getByRole("heading", { level: 1, name: "Passport" })).toBeVisible();
     const accounts = page.getByRole("region", { name: "Social accounts" });
-    await expect(accounts.getByText("@kabir.ontheroad.demo · self-declared")).toHaveCount(2);
+    await expect(accounts.getByText("@kabir.ontheroad.demo · not verified yet")).toHaveCount(2);
     await expect(
-      page.getByRole("region", { name: "Verification" }).getByText("Self-declared — connect an account to verify"),
+      page.getByRole("region", { name: "Verification" }).getByText("Added by you — connect an account to verify"),
     ).toBeVisible();
 
     await accounts.getByRole("link", { name: "Connect Instagram" }).click();
@@ -84,6 +84,9 @@ test.describe("Creator Passport, social connection and professional signals", ()
   test("shows every signal with its provenance", async ({ page }) => {
     await signInAsKabir(page);
     await page.goto("/passport/signals");
+    // Four highlights first; every insight opens on demand, with where it comes from.
+    await expect(page.getByRole("list", { name: "Highlights" })).toContainText("Combined audience");
+    await page.getByText("All insights, with where each comes from").click();
     for (const group of ["Career", "Audience", "Consistency", "Authenticity"]) {
       await expect(page.getByRole("region", { name: group })).toBeVisible();
     }
@@ -120,7 +123,7 @@ test.describe("Creator Passport, social connection and professional signals", ()
     await page.getByText("Disconnect Instagram…").click();
     await page.getByRole("button", { name: "Yes, disconnect Instagram" }).click();
     await expect(page).toHaveURL(/\/passport\?disconnected=1$/);
-    await expect(page.getByText("@kabir.ontheroad.demo · self-declared")).toHaveCount(2);
+    await expect(page.getByText("@kabir.ontheroad.demo · not verified yet")).toHaveCount(2);
     // The extra account stays connected (and is still the primary one).
     await expect(page.getByText("@kabir.eats.demo · primary")).toBeVisible();
   });
@@ -128,7 +131,11 @@ test.describe("Creator Passport, social connection and professional signals", ()
   test("edits the Passport with the same validation as onboarding", async ({ page }) => {
     await signInAsKabir(page);
     await page.goto("/passport");
-    await page.getByRole("link", { name: "Edit about you" }).click();
+    // Profile, business and interests sit under "Your details", one row each.
+    await page
+      .getByRole("region", { name: "Your details" })
+      .getByRole("link", { name: /About you/ })
+      .click();
     await expect(page).toHaveURL(/\/passport\/edit\/about$/);
     await page.getByLabel("Display name").fill("");
     await page.getByRole("button", { name: "Save changes" }).click();
