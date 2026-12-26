@@ -44,10 +44,14 @@ test.describe("Creator Passport, social connection and professional signals", ()
     await expect(page.getByText("Account connected.")).toBeVisible();
     await expect(accounts.getByRole("link", { name: /^Instagram/ })).toContainText("Connected");
     await expect(page.getByRole("region", { name: "Verification" }).getByText("1 connected account")).toBeVisible();
-    const signals = page.getByRole("region", { name: "Professional signals" });
-    await expect(signals.getByText("Creating for")).toBeVisible();
-    await expect(signals.getByText(/not a credit score/)).toBeVisible();
     await expect(page.locator("main")).not.toContainText("₹");
+    // Signals live in the Insights section (route links, not tabs).
+    const sections = page.getByRole("navigation", { name: "Passport sections" });
+    await expect(sections.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    await sections.getByRole("link", { name: "Insights" }).click();
+    await expect(page).toHaveURL(/\/passport\/signals$/);
+    await expect(page.getByText("Creating for").first()).toBeVisible();
+    await expect(page.getByText(/not a credit score/).first()).toBeVisible();
   });
 
   test("adds a second Instagram account and switches the primary one", async ({ page }) => {

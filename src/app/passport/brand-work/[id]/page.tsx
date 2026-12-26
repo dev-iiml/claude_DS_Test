@@ -3,23 +3,19 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
-import { BackLink, ListGroup, ListRow, StatusBadge } from "@/components/creatorco";
+import { BackLink, FormFooter, ListGroup, ListRow, ProgressSteps, StatusBadge } from "@/components/creatorco";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { getDb } from "@/db";
 import { bankMatchAvailable, getRecordForCreator } from "@/modules/brand-work";
 import { DOCUMENT_KINDS, MAX_DOCUMENTS_PER_RECORD, type ConfirmationMethod } from "@/modules/brand-work/domain";
 import {
-  BILLED_PARTY_LABELS,
   CONFIRMATION_METHOD_COPY,
-  DELIVERABLE_LABELS,
   DOCUMENT_KIND_LABELS,
-  INDUSTRY_LABELS,
   PAYMENT_STATUS_COPY,
-  PLATFORM_LABELS,
+  RECORD_STEPS,
   VERIFICATION_STATUS_COPY,
   formatMonth,
-  formatPaise,
 } from "@/modules/brand-work/presentation";
 import { CONSENT_KEYS } from "@/modules/consent";
 import { sharingSummary } from "@/modules/public-passport/settings-service";
@@ -29,7 +25,8 @@ import { requireMember } from "../../../_lib/member";
 import { CreatorShell } from "../../../_components/creator-shell";
 import { PageTitle } from "../../../_components/page-title";
 import { pendingConsent } from "../_lib";
-import { ConfirmationForm, DeleteDraftForm, SubmitRecordForm } from "./forms";
+import { ConfirmationForm, DeleteDraftForm } from "./forms";
+import { RecordSummary } from "./summary";
 
 export const metadata: Metadata = { title: "Brand work" };
 
@@ -71,7 +68,6 @@ const day = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
   timeZone: "Asia/Kolkata",
 });
-const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`;
 
 export default async function BrandWorkRecordPage({ params, searchParams }: PageProps<"/passport/brand-work/[id]">) {
   const { user } = await requireMember();
@@ -111,6 +107,14 @@ export default async function BrandWorkRecordPage({ params, searchParams }: Page
   return (
     <CreatorShell>
       <BackLink href="/passport/brand-work" label="Verified brand work" />
+      {editable ? (
+        <ProgressSteps
+          steps={RECORD_STEPS}
+          currentKey="evidence"
+          label="Brand work progress"
+          className="mb-6 max-w-2xl"
+        />
+      ) : null}
       <PageTitle
         eyebrow={formatMonth(r.workDate)}
         title={r.brandName ?? r.endBrandName}
@@ -120,7 +124,27 @@ export default async function BrandWorkRecordPage({ params, searchParams }: Page
       <div className="flex max-w-2xl flex-col gap-8">
         {notice ? <Alert tone={notice.tone}>{notice.text}</Alert> : null}
         {uploadError ? <Alert tone="danger">{uploadError}</Alert> : null}
-        {r.message ? <Alert tone="warning">{r.message}</Alert> : null}
+        {r.message ? (
+          <Alert
+            tone="warning"
+            title={r.verificationStatus === "needs_info" ? "What the reviewer asked for" : undefined}
+          >
+            {r.message}
+            {r.verificationStatus === "needs_info" ? (
+              <>
+                {" "}
+                <a href="#add-document" className="text-gold underline underline-offset-2">
+                  Add a document
+                </a>{" "}
+                or{" "}
+                <Link href={`/passport/brand-work/${r.id}/edit`} className="text-gold underline underline-offset-2">
+                  edit the details
+                </Link>
+                , then send it again.
+              </>
+            ) : null}
+          </Alert>
+        ) : null}
         {sharing && !sharing.published ? (
           <Alert tone="info">
             Verified work can appear on a public Passport you control — brand names only for people you let unlock it.{" "}
@@ -148,71 +172,15 @@ export default async function BrandWorkRecordPage({ params, searchParams }: Page
           ) : null}
         </ListGroup>
 
-        <ListGroup
-          id="details"
-          label="Details"
-          action={
-            editable ? (
-              <Link href={`/passport/brand-work/${r.id}/edit`} className="text-subhead text-gold">
-                Edit
-              </Link>
-            ) : undefined
-          }
-        >
-          <ListRow label="Brand" value={r.endBrandName} />
-          <ListRow
-            label="Billed to"
-            value={r.billedPartyType === "brand" ? BILLED_PARTY_LABELS.brand : r.billedPartyName}
-          />
-          {r.industryCode ? (
-            <ListRow label="Industry" value={INDUSTRY_LABELS[r.industryCode] ?? r.industryCode} />
-          ) : null}
-          <ListRow label="Platforms" value={r.platforms.map((p) => PLATFORM_LABELS[p] ?? p).join(", ")} />
-          <ListRow
-            label="Deliverables"
-            value={r.deliverables.map((d) => DELIVERABLE_LABELS[d]).join(", ")}
-            detail={r.deliverablesSummary ?? undefined}
-          />
-          {r.invoiceDate ? (
-            <ListRow label="Invoice date" value={day.format(new Date(`${r.invoiceDate}T00:00:00Z`))} />
-          ) : null}
-          {r.invoiceAmountPaise !== null ? (
-            <ListRow label="Invoice amount" value={formatPaise(r.invoiceAmountPaise)} />
-          ) : null}
-          <ListRow label="On your Passport" value={r.visibility === "private" ? "Private" : "Shown"} />
-        </ListGroup>
-
-        <ListGroup
-          id="documents"
-          label="Documents"
-          footer="PDF, JPEG or PNG, up to 10 MB each. We don't keep the file name."
-        >
-          {r.documents.length ? (
-            r.documents.map((d) => (
-              <ListRow
-                key={d.id}
-                label={DOCUMENT_KIND_LABELS[d.kind]}
-                detail={`${kb(d.sizeBytes)} · added ${day.format(d.uploadedAt)}`}
-                accessory={
-                  <StatusBadge
-                    tone={d.scanStatus === "clean" ? "success" : d.scanStatus === "pending" ? "info" : "danger"}
-                  >
-                    {d.scanStatus === "clean" ? "Ready" : d.scanStatus === "pending" ? "Checking" : "Couldn't use"}
-                  </StatusBadge>
-                }
-              />
-            ))
-          ) : (
-            <ListRow label="No documents yet" detail="Add an invoice, purchase order or agreement." />
-          )}
-        </ListGroup>
+        <RecordSummary r={r} editable={editable} />
 
         {canUploadEvidence || canUploadRemittance ? (
           <form
             method="post"
             encType="multipart/form-data"
             action={`/passport/brand-work/${r.id}/documents`}
-            className="flex flex-col gap-4 rounded-lg bg-surface p-4 ring-1 ring-line ring-inset"
+            id="add-document"
+            className="flex scroll-mt-24 flex-col gap-4 rounded-lg bg-surface p-4 ring-1 ring-line ring-inset"
           >
             <p className="text-body font-medium">{canUploadEvidence ? "Add a document" : "Upload remittance advice"}</p>
             {kinds.length > 1 ? (
@@ -251,7 +219,13 @@ export default async function BrandWorkRecordPage({ params, searchParams }: Page
           </form>
         ) : null}
 
-        {editable ? <SubmitRecordForm recordId={r.id} resubmit={r.verificationStatus === "needs_info"} /> : null}
+        {editable ? (
+          <FormFooter>
+            <Button asChild size="lg" className="w-full sm:w-auto">
+              <Link href={`/passport/brand-work/${r.id}/review`}>Continue to review</Link>
+            </Button>
+          </FormFooter>
+        ) : null}
 
         {verified && r.paymentStatus !== "confirmed" ? (
           <section aria-labelledby="payment-heading" className="flex flex-col gap-3">

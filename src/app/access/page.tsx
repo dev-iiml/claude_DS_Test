@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { CreatorStatusBadge, EmptyState, ListGroup, ListRow, PageHeader, StatusBadge } from "@/components/creatorco";
+import { CreatorStatusBadge, EmptyState, PageHeader, StatusBadge } from "@/components/creatorco";
 import { getDb } from "@/db";
 import { listOpportunitiesForCreator, listRequestsForCreator } from "@/modules/access";
 import {
@@ -17,18 +17,17 @@ import { firstParam } from "@/modules/passport/activity-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/select";
-import { ACCESS_REQUEST_STATUS_LABELS, OPPORTUNITY_KIND_LABELS } from "@/modules/access/presentation";
+import { OPPORTUNITY_KIND_LABELS } from "@/modules/access/presentation";
 import { getPointsSummary } from "@/modules/rewards/ledger-service";
 import { formatPoints } from "@/modules/rewards/rules";
 
 import { requireMember } from "../_lib/member";
 import { CreatorShell } from "../_components/creator-shell";
+import { SectionNav } from "../_components/section-nav";
 
-import { availabilityBadge, costLabel, dayMonth, fullDate } from "./_lib/present";
+import { ACCESS_SECTIONS, availabilityBadge, costLabel, fullDate } from "./_lib/present";
 
 export const metadata: Metadata = { title: "Access" };
-
-const REQUESTS_SHOWN = 5;
 
 export default async function AccessPage({ searchParams }: PageProps<"/access">) {
   const { user, passport } = await requireMember();
@@ -50,6 +49,14 @@ export default async function AccessPage({ searchParams }: PageProps<"/access">)
   });
   const { items: opportunities, total, categories, pages } = browseOpportunities(all, b);
   const filtered = Boolean(b.q || b.kind || b.category || b.show !== "all");
+  // Filters other than search live behind one disclosure; it opens by itself when one of them is in use.
+  const activeFilters = [
+    b.kind,
+    b.category,
+    b.show !== "all" ? b.show : null,
+    b.sort !== "recommended" ? b.sort : null,
+  ].filter(Boolean).length;
+  const pending = requests.filter((r) => r.status === "requested").length;
   const pageHref = (page: number) => {
     const p = new URLSearchParams();
     if (b.q) p.set("q", b.q);
@@ -64,127 +71,112 @@ export default async function AccessPage({ searchParams }: PageProps<"/access">)
 
   return (
     <CreatorShell>
+      <SectionNav label="Access sections" links={ACCESS_SECTIONS(pending)} current="/access" />
       <PageHeader
         title="Access"
         description="Brand programmes, PR and experiences for working creators."
         action={<StatusBadge tone="brand">Preview</StatusBadge>}
       />
 
-      <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Link
-          href="/access/points"
-          className="flex items-center justify-between gap-4 rounded-card bg-surface p-5 ring-1 ring-line ring-inset"
-        >
-          <span>
-            <span className="block text-footnote text-ink-muted">Creator Points</span>
-            <span className="mt-1 block text-title-2 font-semibold tracking-tight tabular-nums">
-              {new Intl.NumberFormat("en-IN").format(points.balance)}
-            </span>
-            {points.onHold > 0 ? (
-              <span className="mt-0.5 block text-footnote text-ink-subtle">
-                {formatPoints(points.onHold)} held for requests
-              </span>
-            ) : null}
-          </span>
-          <span className="text-subhead text-gold">Points history</span>
-        </Link>
-        <Link
-          href="/passport/status"
-          className="flex items-center justify-between gap-4 rounded-card bg-surface p-5 ring-1 ring-line ring-inset"
-        >
-          <span>
-            <span className="block text-footnote text-ink-muted">Creator Status</span>
-            <span className="mt-2 block">
-              <CreatorStatusBadge tier={passport.tier} />
-            </span>
-          </span>
-          <span className="text-subhead text-gold">How it works</span>
+      <div className="-mt-3 mb-5 flex flex-wrap items-center justify-between gap-x-4 text-footnote text-ink-muted">
+        <p className="flex flex-wrap items-center gap-x-1.5">
+          <Link href="/access/points" className="flex min-h-touch items-center text-gold">
+            {formatPoints(points.balance)} available
+          </Link>
+          {points.onHold > 0 ? (
+            <span className="whitespace-nowrap">· {formatPoints(points.onHold)} held for requests</span>
+          ) : null}
+        </p>
+        <Link href="/passport/status" className="flex min-h-touch items-center">
+          <CreatorStatusBadge tier={passport.tier} />
         </Link>
       </div>
-
-      {requests.length ? (
-        <ListGroup id="requests" label="Your requests" className="mb-8">
-          {requests.slice(0, REQUESTS_SHOWN).map((r) => (
-            <ListRow
-              key={r.id}
-              href={`/access/${r.opportunityId}`}
-              label={r.title}
-              detail={`${r.brandName} · requested ${dayMonth.format(r.requestedAt)}`}
-              accessory={
-                <StatusBadge tone={r.status === "approved" ? "success" : r.status === "requested" ? "info" : "neutral"}>
-                  {r.status === "approved" && r.completedAt ? "Completed" : ACCESS_REQUEST_STATUS_LABELS[r.status]}
-                </StatusBadge>
-              }
-            />
-          ))}
-        </ListGroup>
-      ) : null}
 
       <form
         method="get"
         action="/access"
         role="search"
         aria-label="Filter opportunities"
-        className="mb-6 grid grid-cols-2 gap-3 rounded-card bg-surface p-4 ring-1 ring-line ring-inset sm:grid-cols-3 lg:grid-cols-6"
+        className="mb-6 flex flex-col gap-3"
       >
-        <label className="col-span-2 flex flex-col gap-1 sm:col-span-3 lg:col-span-2">
+        <label className="flex flex-col gap-1">
           <span className="text-footnote text-ink-muted">Search</span>
-          <Input name="q" defaultValue={b.q ?? ""} placeholder="Brand, title or category" autoComplete="off" />
+          <Input
+            name="q"
+            type="search"
+            defaultValue={b.q ?? ""}
+            placeholder="Brand, title or category"
+            autoComplete="off"
+            enterKeyHint="search"
+          />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-footnote text-ink-muted">Type</span>
-          <NativeSelect name="kind" defaultValue={b.kind ?? ""}>
-            <option value="">All types</option>
-            {OPPORTUNITY_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {OPPORTUNITY_KIND_LABELS[k]}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-footnote text-ink-muted">Category</span>
-          <NativeSelect name="category" defaultValue={b.category ?? ""}>
-            <option value="">All categories</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-footnote text-ink-muted">Show</span>
-          <NativeSelect name="show" defaultValue={b.show}>
-            {ACCESS_SHOW.map((v) => (
-              <option key={v} value={v}>
-                {ACCESS_SHOW_LABELS[v]}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-footnote text-ink-muted">Sort by</span>
-          <NativeSelect name="sort" defaultValue={b.sort}>
-            {ACCESS_SORTS.map((v) => (
-              <option key={v} value={v}>
-                {ACCESS_SORT_LABELS[v]}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-        <div className="col-span-2 flex items-center justify-between gap-3 sm:col-span-3 lg:col-span-6">
+        <details open={activeFilters > 0} className="group rounded-card bg-surface ring-1 ring-line ring-inset">
+          <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-3 px-4 text-subhead [&::-webkit-details-marker]:hidden">
+            <span>
+              Filters and sort
+              {activeFilters ? <span className="ml-1.5 text-gold">{activeFilters}</span> : null}
+            </span>
+            <span aria-hidden="true" className="text-ink-subtle transition-transform group-open:rotate-90">
+              ›
+            </span>
+          </summary>
+          <div className="grid grid-cols-2 gap-3 px-4 pt-1 pb-4 sm:grid-cols-4">
+            <label className="flex flex-col gap-1">
+              <span className="text-footnote text-ink-muted">Type</span>
+              <NativeSelect name="kind" defaultValue={b.kind ?? ""}>
+                <option value="">All types</option>
+                {OPPORTUNITY_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {OPPORTUNITY_KIND_LABELS[k]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-footnote text-ink-muted">Category</span>
+              <NativeSelect name="category" defaultValue={b.category ?? ""}>
+                <option value="">All categories</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-footnote text-ink-muted">Show</span>
+              <NativeSelect name="show" defaultValue={b.show}>
+                {ACCESS_SHOW.map((v) => (
+                  <option key={v} value={v}>
+                    {ACCESS_SHOW_LABELS[v]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-footnote text-ink-muted">Sort by</span>
+              <NativeSelect name="sort" defaultValue={b.sort}>
+                {ACCESS_SORTS.map((v) => (
+                  <option key={v} value={v}>
+                    {ACCESS_SORT_LABELS[v]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+          </div>
+        </details>
+        <div className="flex items-center justify-between gap-3">
           <p className="text-footnote text-ink-subtle" aria-live="polite">
             {total} {total === 1 ? "opportunity" : "opportunities"}
             {filtered ? " match" : ""}
           </p>
           <div className="flex items-center gap-3">
             {filtered || b.sort !== "recommended" ? (
-              <Link href="/access" className="text-subhead text-gold">
+              <Link href="/access" className="flex min-h-touch items-center text-subhead text-gold">
                 Clear
               </Link>
             ) : null}
-            <Button type="submit" variant="secondary" size="sm">
+            <Button type="submit" variant="secondary" size="sm" className="h-touch">
               Apply
             </Button>
           </div>
@@ -227,7 +219,7 @@ export default async function AccessPage({ searchParams }: PageProps<"/access">)
       {opportunities.length && pages > 1 ? (
         <nav aria-label="Pages" className="mt-6 flex items-center justify-between text-subhead">
           {b.page > 1 ? (
-            <Link href={pageHref(b.page - 1)} className="text-gold">
+            <Link href={pageHref(b.page - 1)} className="flex min-h-touch items-center text-gold">
               Previous
             </Link>
           ) : (
@@ -237,7 +229,7 @@ export default async function AccessPage({ searchParams }: PageProps<"/access">)
             Page {Math.min(b.page, pages)} of {pages}
           </span>
           {b.page < pages ? (
-            <Link href={pageHref(b.page + 1)} className="text-gold">
+            <Link href={pageHref(b.page + 1)} className="flex min-h-touch items-center text-gold">
               Next
             </Link>
           ) : (

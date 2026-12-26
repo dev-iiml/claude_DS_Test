@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { BackLink, EmptyState, ListGroup, ListRow, PageHeader, StatusBadge } from "@/components/creatorco";
+import { EmptyState, ListGroup, ListRow, PageHeader, StatusBadge } from "@/components/creatorco";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FEATURE_COPY, formatFeatureValue } from "@/modules/professional-graph/presentation";
@@ -9,6 +9,7 @@ import type { FeatureKey } from "@/modules/professional-graph/engine";
 
 import { requireMember } from "@/app/_lib/member";
 import { CreatorShell } from "@/app/_components/creator-shell";
+import { PASSPORT_SECTIONS, SectionNav } from "@/app/_components/section-nav";
 
 import { EnableSignalsForm } from "./enable-form";
 
@@ -42,7 +43,7 @@ export default async function SignalsPage({ searchParams }: PageProps<"/passport
 
   return (
     <CreatorShell>
-      <BackLink href="/passport" label="Passport" />
+      <SectionNav label="Passport sections" links={PASSPORT_SECTIONS} current="/passport/signals" />
       <PageHeader
         title="Professional signals"
         description="How your creator business is trending, computed from your profile and connected accounts."

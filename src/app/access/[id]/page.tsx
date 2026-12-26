@@ -66,7 +66,7 @@ export default async function OpportunityPage({ params, searchParams }: PageProp
 
   return (
     <CreatorShell>
-      <BackLink href="/access" label="Access" />
+      <BackLink href={o.request ? "/access/requests" : "/access"} label={o.request ? "My requests" : "Access"} />
       <PageTitle
         eyebrow={`${OPPORTUNITY_KIND_LABELS[o.kind]} · ${o.brand.name}${o.brand.isSample ? " (sample)" : ""}`}
         title={o.title}
@@ -97,6 +97,7 @@ export default async function OpportunityPage({ params, searchParams }: PageProp
               label="Your request"
               footer="The partnerships team reviews requests. If it isn't approved, or the opportunity closes first, your points come back."
             >
+              <ListRow label="Status" value="Decision pending" />
               <ListRow label="Requested" value={fullDate.format(o.request.requestedAt)} />
               {o.request.note ? <ListRow label="Your note" detail={o.request.note} /> : null}
               <ListRow label="Points held" value={costLabel(o.request.pointsHeld)} />

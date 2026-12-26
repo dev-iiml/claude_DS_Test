@@ -15,9 +15,9 @@ export const VERIFICATION_STATUS_COPY: Record<
 > = {
   draft: { label: "Draft", tone: "neutral", detail: "Add your documents, then send it for verification." },
   submitted: {
-    label: "Checking files",
+    label: "Checking documents",
     tone: "info",
-    detail: "We're checking your files before a reviewer opens them.",
+    detail: "Sent. We're checking your documents before a reviewer opens them — nothing to do for now.",
   },
   in_review: {
     label: "In review",
@@ -93,3 +93,10 @@ export const formatPaise = (paise: number | null) => (paise === null ? "—" : i
 
 const monthFmt = new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 export const formatMonth = (ym: string) => monthFmt.format(new Date(`${ym.slice(0, 7)}-01T00:00:00Z`));
+
+/** The three stages of adding brand work, shown with ProgressSteps. Evidence and review are views of the same record. */
+export const RECORD_STEPS = [
+  { key: "details", label: "Details" },
+  { key: "evidence", label: "Evidence" },
+  { key: "review", label: "Review and send" },
+] as const;

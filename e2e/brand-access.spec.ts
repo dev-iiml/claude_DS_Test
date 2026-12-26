@@ -66,6 +66,7 @@ test.describe("Access preview and Creator Points (Stage 14)", () => {
     await page.getByRole("button", { name: "Apply" }).click();
     const opportunities = page.getByRole("list", { name: "Opportunities" });
     await expect(opportunities.getByRole("link", { name: /Camera Creator Programme/ })).toContainText("Onyx+ only");
+    await page.getByText("Filters and sort").click();
     await page.getByLabel("Show").selectOption("available");
     await page.getByRole("button", { name: "Apply" }).click();
     await expect(page.getByText("Nothing matches these filters")).toBeVisible();
@@ -103,7 +104,12 @@ test.describe("Access preview and Creator Points (Stage 14)", () => {
     await staffContext.close();
 
     await page.goto("/access");
-    await expect(page.getByRole("region", { name: "Your requests" })).toContainText("Approved");
+    await page
+      .getByRole("navigation", { name: "Access sections" })
+      .getByRole("link", { name: /My requests/ })
+      .click();
+    await expect(page).toHaveURL(/\/access\/requests$/);
+    await expect(page.getByRole("region", { name: "In progress" })).toContainText("Approved");
     const after = await (await request.get("/api/v1/points", { headers: m.headers })).json();
     expect(after).toMatchObject({ balance: 450, onHold: 0, rulesVersion: "pts-0.2.0" });
     expect(after.history[0]).toMatchObject({ type: "spent", amount: -300 });
@@ -113,5 +119,20 @@ test.describe("Access preview and Creator Points (Stage 14)", () => {
     await signIn(page, "risk.admin@staff.creatorco.test");
     await expect(page).toHaveURL(/\/admin$/);
     expect((await page.goto("/partnerships"))?.status()).toBe(404);
+  });
+});
+
+test.describe("My requests", () => {
+  test("is a list with an empty state, reached from the Access section links", async ({ page }) => {
+    await signIn(page, "dev.malhotra@creators.creatorco.test");
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/access");
+    const sections = page.getByRole("navigation", { name: "Access sections" });
+    await expect(sections.getByRole("link", { name: "Browse" })).toHaveAttribute("aria-current", "page");
+    await sections.getByRole("link", { name: "My requests" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "My requests" })).toBeVisible();
+    await expect(page.getByText("No requests yet")).toBeVisible();
+    await page.getByRole("link", { name: "Browse opportunities" }).click();
+    await expect(page).toHaveURL(/\/access$/);
   });
 });
