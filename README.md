@@ -64,6 +64,7 @@ The password for every demo account is `SEED_DEMO_PASSWORD`, which defaults to `
 | `ops.approver@staff.creatorco.test`          | ops_admin          | second approver for `/ops` changes      |
 | `partnerships.admin@staff.creatorco.test`    | partnerships_admin | Access requests (`/partnerships`)       |
 | `partnerships.approver@staff.creatorco.test` | partnerships_admin | second approver: brand orgs, takedowns  |
+| `super.admin@staff.creatorco.test`           | super_admin        | every staff console (local/test only)   |
 | `owner@wanderlane.test`                      | brand_member       | fictional verified brand (`/brands`)    |
 
 All seed identities are invented. Emails use the reserved `.test` TLD and handles end in `.demo`. The seeded GSTIN uses

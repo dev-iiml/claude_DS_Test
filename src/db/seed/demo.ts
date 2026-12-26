@@ -165,7 +165,7 @@ export const DEMO_CREATORS: DemoCreator[] = [
   },
 ];
 
-export const DEMO_STAFF: { n: number; email: string; role: UserRole }[] = [
+export const DEMO_STAFF: { n: number; email: string; role: UserRole; localOnly?: true }[] = [
   { n: 101, email: "risk.admin@staff.creatorco.test", role: "risk_admin" },
   // A second risk admin, so simulated-lender policy changes can be approved by someone else.
   { n: 104, email: "risk.approver@staff.creatorco.test", role: "risk_admin" },
@@ -181,6 +181,9 @@ export const DEMO_STAFF: { n: number; email: string; role: UserRole }[] = [
   // Verified brand work reviewers (Stage 18) — two, so flagged records, reversals and merges can use four eyes.
   { n: 107, email: "brand.reviewer@staff.creatorco.test", role: "brand_work_reviewer" },
   { n: 108, email: "brand.approver@staff.creatorco.test", role: "brand_work_reviewer" },
+  // Every staff console in one account, for local demos and testing. Local/test only: never seeded on staging (which
+  // is reachable from the internet), and production never gets demo data. Real super admins use `npm run staff:create`.
+  { n: 110, email: "super.admin@staff.creatorco.test", role: "super_admin", localOnly: true },
 ];
 
 const uuid = (prefix: string, n: number) => `00000000-0000-4000-${prefix}-${String(n).padStart(12, "0")}`;
@@ -194,13 +197,15 @@ export const demoIds = {
   opportunity: (n: number) => uuid("8009", n),
 };
 
-export async function seedDemoData(db: Database, password: string) {
+/** `staging`: the internet-reachable staging demo — leaves out local-only accounts (the super admin). */
+export async function seedDemoData(db: Database, password: string, opts: { staging?: boolean } = {}) {
+  const staffToSeed = DEMO_STAFF.filter((s) => !(opts.staging && s.localOnly));
   const passwordHash = await hashPassword(password);
   const consentDef = CONSENT_DEFINITION_SEEDS[0];
 
   return db.transaction(async (tx) => {
     let createdProfiles = 0;
-    for (const staff of DEMO_STAFF) {
+    for (const staff of staffToSeed) {
       await tx
         .insert(authIdentities)
         .values({
@@ -346,7 +351,7 @@ export async function seedDemoData(db: Database, password: string) {
         actorType: "system",
         eventType: "seed.demo_loaded",
         entityType: "system",
-        metadata: { creators: createdProfiles, staff: DEMO_STAFF.length },
+        metadata: { creators: createdProfiles, staff: staffToSeed.length },
         createdAt: SEED_AT,
       });
     }
