@@ -29,7 +29,7 @@ async function main() {
       assertNotProduction("demo seed");
     }
     if (!password || password.length < 12) throw new Error("SEED_DEMO_PASSWORD must be set (12+ characters)");
-    const { createdProfiles } = await seedDemoData(db, password);
+    const { createdProfiles } = await seedDemoData(db, password, { staging: stagingDemo });
     console.log(`✓ demo seed applied to ${describeUrl(url)} (${createdProfiles} new creator profiles)`);
   } finally {
     await client.end();

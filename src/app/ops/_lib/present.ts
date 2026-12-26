@@ -1,4 +1,11 @@
-import type { ChangeRequestView, ConfigView, KindView } from "@/modules/integrations";
+import {
+  FEATURE_SWITCHES,
+  PLATFORM_LIMITS,
+  PROVIDER_KIND_LABELS,
+  type ChangeRequestView,
+  type ConfigView,
+  type KindView,
+} from "@/modules/integrations";
 
 /** Display helpers for the /ops console. */
 
@@ -60,6 +67,24 @@ export const STATUS_TONE: Record<ChangeRequestView["status"], Tone> = {
 };
 
 /** One-line description of what a change does (no secret values exist to show). */
+/**
+ * The headline of a change request. Feature switches and platform limits name the switch or limit itself; the
+ * provider kind they are filed under (e.g. Company verification) would only confuse.
+ */
+export function changeTitle(c: ChangeRequestView): string {
+  const action = ACTION_LABEL[c.action] ?? c.action;
+  const p = c.payload;
+  if (c.action === "set_feature") {
+    const label = FEATURE_SWITCHES[String(p.feature) as keyof typeof FEATURE_SWITCHES]?.label ?? String(p.feature);
+    return `${action} · ${label} → ${p.enabled ? "on" : "off"}`;
+  }
+  if (c.action === "set_limit") {
+    const label = PLATFORM_LIMITS[String(p.limit) as keyof typeof PLATFORM_LIMITS]?.label ?? String(p.limit);
+    return `${action} · ${label} → ${Number(p.value)}`;
+  }
+  return `${action} · ${PROVIDER_KIND_LABELS[c.kind]}`;
+}
+
 export function describeChange(c: ChangeRequestView, keys: Map<string, string>): string {
   const p = c.payload;
   switch (c.action) {

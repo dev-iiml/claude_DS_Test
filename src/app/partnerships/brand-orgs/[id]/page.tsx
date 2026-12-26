@@ -10,6 +10,7 @@ import { NativeSelect } from "@/components/ui/select";
 import { getDb } from "@/db";
 import { orgDailyQuota } from "@/modules/brand-orgs/access-service";
 import { IDENTIFIER_LABELS, ORG_REASONS, ORG_TYPE_LABELS } from "@/modules/brand-orgs/domain";
+import { deskMessage } from "@/modules/brand-orgs/desk-messages";
 import { getOrgForReview } from "@/modules/brand-orgs/review-service";
 import { requirePartnershipsAdmin } from "@/modules/identity";
 import { platformLimit } from "@/modules/integrations/change-service";
@@ -52,7 +53,7 @@ const NOTICE: Record<string, string> = {
 const ERROR: Record<string, string> = {
   error_four_eyes: "A different admin has to do this step.",
   error_invalid: "Check the form — a reason may be missing.",
-  error_wrong_state: "This has already moved on. Reload to see where it is.",
+  error_wrong_state: "This step isn't available any more — someone may have acted on it. Reload to see where it is.",
   error_not_verified: "Verify the organisation first.",
   error_unavailable: "The company register didn't respond. Try again.",
 };
@@ -92,7 +93,10 @@ export default async function BrandOrgPage({ params, searchParams }: PageProps<"
   const notice = typeof q.notice === "string" ? NOTICE[q.notice] : undefined;
   const error =
     typeof q.notice === "string"
-      ? (ERROR[q.notice] ?? (q.notice.startsWith("error_") ? "That didn't work." : undefined))
+      ? (ERROR[q.notice] ??
+        (q.notice.startsWith("error_")
+          ? (deskMessage(q.notice.slice("error_".length)) ?? "That didn't work.")
+          : undefined))
       : undefined;
   const linked = r.accessBrands.find((b) => b.brandOrgId === o.id);
 
@@ -283,6 +287,12 @@ export default async function BrandOrgPage({ params, searchParams }: PageProps<"
                   <p className="text-body font-medium">{c.brandName}</p>
                   <StatusBadge>{`claim ${c.status}`}</StatusBadge>
                 </div>
+                {c.heldBy ? (
+                  <Alert tone="warning">
+                    {c.heldBy} already holds this brand. Only one organisation can, so this claim can only be rejected
+                    while theirs stands.
+                  </Alert>
+                ) : null}
                 <ClaimSteps
                   orgId={o.id}
                   claimId={c.id}
@@ -290,6 +300,7 @@ export default async function BrandOrgPage({ params, searchParams }: PageProps<"
                   status={c.status}
                   verifiedBy={c.verifiedBy}
                   staffId={staff.userId}
+                  blocked={c.heldBy ? "Held by another organisation." : undefined}
                 />
                 {c.logoStatus ? (
                   <div className="flex flex-col gap-3 border-t border-line pt-3">
@@ -315,6 +326,15 @@ export default async function BrandOrgPage({ params, searchParams }: PageProps<"
                       status={c.logoStatus}
                       verifiedBy={c.logoVerifiedBy}
                       staffId={staff.userId}
+                      blocked={
+                        c.logoStatus === "pending" && c.logoScan === "rejected"
+                          ? "The file didn't pass the scan — reject it."
+                          : c.logoStatus === "pending" && c.logoScan !== "clean"
+                            ? "Waiting for the file scan."
+                            : c.logoStatus === "verified" && c.status !== "approved"
+                              ? "Approve the brand claim before its logo."
+                              : undefined
+                      }
                     />
                   </div>
                 ) : null}
@@ -377,6 +397,7 @@ function ClaimSteps({
   status,
   verifiedBy,
   staffId,
+  blocked,
 }: {
   orgId: string;
   claimId: string;
@@ -384,6 +405,8 @@ function ClaimSteps({
   status: string;
   verifiedBy: string | null;
   staffId: string;
+  /** Why the next step can't be taken yet; shown instead of its button (rejecting stays available). */
+  blocked?: string;
 }) {
   if (status !== "pending" && status !== "verified") return null;
   const hidden = (
@@ -395,7 +418,9 @@ function ClaimSteps({
   );
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {status === "pending" ? (
+      {blocked ? (
+        <p className="text-footnote text-ink-muted">{blocked}</p>
+      ) : status === "pending" ? (
         <form action={decideClaimAction}>
           {hidden}
           <input type="hidden" name="step" value="verify" />

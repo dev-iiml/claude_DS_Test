@@ -15,14 +15,19 @@ Passports the creator opened to verified brands (or with a code the creator scop
   mock adapter; a real vendor is a decision for Aman), then **four eyes** — one admin checks, a different admin
   approves — for verification, directory claims, logos, suspension and reinstatement (enforced in the service; DB
   CHECKs also enforce it for verification, claims and logos). Reviewers see
-  organisation data only; unlock history is counts per passport id and day.
+  organisation data only; unlock history is counts per passport id and day. The desk's forms redirect, so a refusal
+  reaches the page as a key from `desk-messages.ts` (`BrandOrgError.detail`) — the URL can only pick one of those
+  fixed sentences. A claim on a brand another organisation already holds is flagged on the desk and can only be
+  rejected (one approved claim per brand is also a unique index); a logo is approved only after its claim.
 - **Claims and logos**: a verified owner claims directory brands and uploads a PNG/JPEG logo (≤ 1 MB, magic bytes,
   scanned by `FileScanProvider`, stored via `DocumentStorageProvider` under `lg/<hex>`) after ticking "We own or are
   authorised to use this logo". Shown on passports only once approved (`logos.ts`). The directory page shows "Claimed
   by" read-only.
 - **Unlocks**: an unlock lasts for the India day, appears in the creator's access log with the organisation's name
   (marked verified), and counts once per passport per day against the daily quota (`/ops` limit, default 50;
-  partnerships can set a lower per-organisation quota). Brand members see creator-chosen bands only — never amounts.
+  partnerships can set a lower per-organisation quota). Once the day's quota is used, passports show that instead of
+  the unlock button; suspended organisations are told they are suspended. Brand members see creator-chosen bands
+  only — never amounts.
 - **Discovery** (`brand_discovery` switch, off): creators who chose to be discoverable, built from the public tier;
   filters match public values only; opening one in full is an unlock.
 - **Access link**: an Access (Stage 14) brand can be linked to a verified organisation on the desk (one admin; it

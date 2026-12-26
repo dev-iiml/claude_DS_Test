@@ -3,7 +3,13 @@ import "server-only";
 import { cookies } from "next/headers";
 
 import type { DbExecutor } from "@/db/types";
-import { brandReadiness, brandUnlockActive, orgMayUnlock } from "@/modules/brand-orgs/access-service";
+import {
+  brandReadiness,
+  brandUnlockActive,
+  NOT_READY_MESSAGES,
+  orgMayUnlock,
+  orgQuotaUsed,
+} from "@/modules/brand-orgs/access-service";
 import { getCurrentUser } from "@/modules/identity";
 import { isBrandMemberRole } from "@/modules/identity/policy";
 import type { ViewerAccess } from "@/modules/public-passport/domain";
@@ -16,7 +22,15 @@ export interface Viewer {
   via: ViewerVia;
   isOwner: boolean;
   /** Set for a signed-in brand member. */
-  brand: { orgName: string; ready: boolean; mayUnlock: boolean; unlocked: boolean; notReadyReason?: string } | null;
+  brand: {
+    orgName: string;
+    ready: boolean;
+    mayUnlock: boolean;
+    unlocked: boolean;
+    /** Today's unlocks are used, so a new unlock would be refused (already-unlocked passports still open). */
+    quotaUsed: boolean;
+    notReadyReason?: string;
+  } | null;
 }
 
 /**
@@ -37,18 +51,18 @@ export async function resolveViewer(db: DbExecutor, passport: PassportRow, now =
   if (ready) {
     if (ready.ok) {
       const mayUnlock = await orgMayUnlock(db, { passport, orgId: ready.membership.orgId, now });
-      const unlocked = mayUnlock && (await brandUnlockActive(db, { passport, orgId: ready.membership.orgId, now }));
-      brand = { orgName: ready.membership.orgName, ready: true, mayUnlock, unlocked };
+      const orgId = ready.membership.orgId;
+      const unlocked = mayUnlock && (await brandUnlockActive(db, { passport, orgId, now }));
+      const quotaUsed = mayUnlock && !unlocked && (await orgQuotaUsed(db, orgId, now));
+      brand = { orgName: ready.membership.orgName, ready: true, mayUnlock, unlocked, quotaUsed };
     } else {
       brand = {
         orgName: "",
         ready: false,
         mayUnlock: false,
         unlocked: false,
-        notReadyReason:
-          ready.reason === "terms"
-            ? "Accept the brand terms in your organisation's account first."
-            : "Your organisation needs to be verified by CreatorCo first.",
+        quotaUsed: false,
+        notReadyReason: NOT_READY_MESSAGES[ready.reason],
       };
     }
   }

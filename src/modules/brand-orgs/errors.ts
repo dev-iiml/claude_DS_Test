@@ -1,3 +1,5 @@
+import type { DeskMessageKey } from "./desk-messages";
+
 export type BrandOrgErrorCode =
   | "not_found"
   | "invalid"
@@ -17,9 +19,14 @@ export type BrandOrgErrorCode =
   | "unavailable";
 
 export class BrandOrgError extends Error {
+  /**
+   * @param detail a stable key from `DESK_MESSAGES` (desk-messages.ts) when the message is one of them, so pages
+   * that redirect can name the exact problem in the URL without ever echoing free text.
+   */
   constructor(
     readonly code: BrandOrgErrorCode,
     message?: string,
+    readonly detail?: DeskMessageKey,
   ) {
     super(message ?? code);
     this.name = "BrandOrgError";

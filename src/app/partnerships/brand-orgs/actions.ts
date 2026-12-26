@@ -39,7 +39,7 @@ async function run(orgId: string | undefined, fn: (staffId: string, orgId: strin
   try {
     await fn(staff.userId, id.data);
   } catch (error) {
-    if (error instanceof BrandOrgError) notice = `error_${error.code}`;
+    if (error instanceof BrandOrgError) notice = `error_${error.detail ?? error.code}`;
     else {
       logger.error("brand_org_desk.action_failed", describeError(error));
       notice = "error_failed";

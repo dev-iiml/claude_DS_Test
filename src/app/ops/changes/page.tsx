@@ -4,12 +4,12 @@ import { ListGroup, ListRow, PageHeader, StatusBadge } from "@/components/creato
 import { Alert } from "@/components/ui/alert";
 import { getDb } from "@/db";
 import { requireOpsAdmin } from "@/modules/identity";
-import { PROVIDER_KIND_LABELS, configKeys, expireStaleChanges, listChangeRequests } from "@/modules/integrations";
+import { configKeys, expireStaleChanges, listChangeRequests } from "@/modules/integrations";
 import { pendingPartnerApprovals } from "@/modules/partners";
 
 import { OpsShell } from "../../_components/creator-shell";
 import { DecisionForm } from "../_components/forms";
-import { ACTION_LABEL, STATUS_TONE, describeChange, utc } from "../_lib/present";
+import { STATUS_TONE, changeTitle, describeChange, utc } from "../_lib/present";
 
 export const metadata: Metadata = { title: "Approvals" };
 
@@ -100,9 +100,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/ops/chan
             <article key={c.id} className="flex flex-col gap-4 rounded-lg bg-surface p-4 ring-1 ring-line ring-inset">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-body font-semibold">
-                    {ACTION_LABEL[c.action] ?? c.action} · {PROVIDER_KIND_LABELS[c.kind]}
-                  </p>
+                  <p className="text-body font-semibold">{changeTitle(c)}</p>
                   <p className="mt-1 font-mono text-[14px] break-words text-ink-muted">{describeChange(c, keys)}</p>
                 </div>
                 <StatusBadge tone="warning">pending</StatusBadge>
@@ -124,7 +122,7 @@ export default async function ChangesPage({ searchParams }: PageProps<"/ops/chan
           history.map((c) => (
             <ListRow
               key={c.id}
-              label={`${ACTION_LABEL[c.action] ?? c.action} · ${PROVIDER_KIND_LABELS[c.kind]}`}
+              label={changeTitle(c)}
               detail={[
                 describeChange(c, keys),
                 `requested by ${c.requestedByEmail ?? "unknown"}`,

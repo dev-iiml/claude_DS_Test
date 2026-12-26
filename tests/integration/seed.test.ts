@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { creatorProfiles, users } from "@/db/schema";
-import { DEMO_CREATORS, seedDemoData } from "@/db/seed/demo";
+import { DEMO_CREATORS, DEMO_STAFF, seedDemoData } from "@/db/seed/demo";
 import { publishReferenceData } from "@/db/seed/reference";
 import { isValidGstin } from "@/modules/creator-profile/gstin";
 import { hasValidConsent } from "@/modules/consent";
@@ -36,7 +36,10 @@ describe("deterministic seed", () => {
       ops_admin: 2,
       partnerships_admin: 2,
       analyst: 1,
+      super_admin: 1,
     });
+    // The super admin is a local/test convenience only — the staging demo seed leaves it out.
+    expect(DEMO_STAFF.filter((s) => s.localOnly).map((s) => s.role)).toEqual(["super_admin"]);
 
     const profiles = await db
       .select()

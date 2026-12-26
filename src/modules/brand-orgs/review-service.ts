@@ -25,7 +25,8 @@ import {
   type ReviewAction,
   type ReviewTarget,
 } from "./domain";
-import { BrandOrgError } from "./errors";
+import { DESK_MESSAGES, type DeskMessageKey } from "./desk-messages";
+import { BrandOrgError, type BrandOrgErrorCode } from "./errors";
 
 /**
  * The partnerships desk's organisation review (Stage 19). Four eyes on every
@@ -74,6 +75,11 @@ async function lockOrg(tx: DbExecutor, orgId: string) {
 }
 
 // ── Queue and detail ────────────────────────────────────────────────────────
+
+/** A refusal the desk can name exactly (see desk-messages.ts). */
+function deskError(code: BrandOrgErrorCode, key: DeskMessageKey) {
+  return new BrandOrgError(code, DESK_MESSAGES[key], key);
+}
 
 export const ORG_QUEUE_FILTERS = [
   "to_verify",
@@ -170,6 +176,18 @@ export async function getOrgForReview(db: DbExecutor, orgId: string) {
       .limit(200),
     db.select({ id: brands.id, name: brands.name, brandOrgId: brands.brandOrgId }).from(brands).orderBy(brands.name),
   ]);
+  // Brands this organisation is claiming that another organisation already holds — so the desk sees it up front.
+  const openDirectoryIds = claims
+    .filter(({ c }) => c.status === "pending" || c.status === "verified")
+    .map(({ c }) => c.directoryId);
+  const holders = openDirectoryIds.length
+    ? await db
+        .select({ directoryId: brandOrgClaims.directoryId, orgName: brandOrgs.legalName })
+        .from(brandOrgClaims)
+        .innerJoin(brandOrgs, eq(brandOrgs.id, brandOrgClaims.orgId))
+        .where(and(inArray(brandOrgClaims.directoryId, openDirectoryIds), eq(brandOrgClaims.status, "approved")))
+    : [];
+  const heldBy = new Map(holders.map((h) => [h.directoryId, h.orgName]));
   return {
     org: {
       id: o.id,
@@ -209,6 +227,8 @@ export async function getOrgForReview(db: DbExecutor, orgId: string) {
       logoStatus: c.logoStatus,
       logoScan: c.logoScan,
       logoVerifiedBy: c.logoVerifiedBy,
+      /** Legal name of another organisation that already holds this brand, while this claim is still open. */
+      heldBy: c.status === "pending" || c.status === "verified" ? (heldBy.get(c.directoryId) ?? null) : null,
     })),
     reviews: reviews.map(({ r, actorEmail }) => ({ ...r, actorEmail })),
     unlocks: unlocks.map((u) => ({ passportId: u.passportId, day: u.day, count: Number(u.n) })),
@@ -259,9 +279,8 @@ export async function verifyOrg(db: Database, input: { staffId: string; orgId: s
   const now = input.now ?? new Date();
   await db.transaction(async (tx) => {
     const o = await lockOrg(tx, input.orgId);
-    if (o.status !== "pending" || o.verifiedBy)
-      throw new BrandOrgError("wrong_state", "This organisation isn't waiting for a first check.");
-    if (!o.lookupAt) throw new BrandOrgError("invalid", "Run the company lookup first.");
+    if (o.status !== "pending" || o.verifiedBy) throw deskError("wrong_state", "not_awaiting_check");
+    if (!o.lookupAt) throw deskError("invalid", "lookup_first");
     await tx.update(brandOrgs).set({ verifiedBy: input.staffId, verifiedAt: now }).where(eq(brandOrgs.id, o.id));
     await log(tx, { orgId: o.id, target: "org", targetId: o.id, action: "verify", actorId: input.staffId });
   });
@@ -271,8 +290,7 @@ export async function approveOrg(db: Database, input: { staffId: string; orgId: 
   const now = input.now ?? new Date();
   await db.transaction(async (tx) => {
     const o = await lockOrg(tx, input.orgId);
-    if (o.status !== "pending" || !o.verifiedBy)
-      throw new BrandOrgError("wrong_state", "This organisation hasn't been checked yet.");
+    if (o.status !== "pending" || !o.verifiedBy) throw deskError("wrong_state", "not_checked");
     if (o.verifiedBy === input.staffId)
       throw new BrandOrgError("four_eyes", "A different admin has to approve the organisation you checked.");
     await tx
@@ -285,7 +303,7 @@ export async function approveOrg(db: Database, input: { staffId: string; orgId: 
 }
 
 export async function rejectOrg(db: Database, input: { staffId: string; orgId: string; reason: string }) {
-  if (!reasonOk(input.reason)) throw new BrandOrgError("invalid", "Choose a reason.");
+  if (!reasonOk(input.reason)) throw deskError("invalid", "reason_required");
   await db.transaction(async (tx) => {
     const o = await lockOrg(tx, input.orgId);
     if (o.status !== "pending") throw new BrandOrgError("wrong_state");
@@ -306,7 +324,7 @@ export async function proposeOrgAction(
   db: Database,
   input: { staffId: string; orgId: string; action: "suspend" | "reinstate"; reason: string },
 ) {
-  if (!reasonOk(input.reason)) throw new BrandOrgError("invalid", "Choose a reason.");
+  if (!reasonOk(input.reason)) throw deskError("invalid", "reason_required");
   await db.transaction(async (tx) => {
     const o = await lockOrg(tx, input.orgId);
     const from = input.action === "suspend" ? "verified" : "suspended";
@@ -362,7 +380,7 @@ export async function decideOrgAction(db: Database, input: { staffId: string; or
 export async function setOrgQuota(db: Database, input: { staffId: string; orgId: string; quota: number | null }) {
   const limit = await platformLimit(db, "brand_unlock_daily_quota");
   if (input.quota !== null && (!Number.isInteger(input.quota) || input.quota < 0 || input.quota > limit))
-    throw new BrandOrgError("invalid", `Choose 0 to ${limit} (the /ops limit), or leave it at the default.`);
+    throw deskError("invalid", "quota_range");
   await db.transaction(async (tx) => {
     const o = await lockOrg(tx, input.orgId);
     await tx.update(brandOrgs).set({ dailyUnlockQuota: input.quota }).where(eq(brandOrgs.id, o.id));
@@ -374,7 +392,7 @@ export async function setOrgQuota(db: Database, input: { staffId: string; orgId:
 export async function linkAccessBrand(db: Database, input: { staffId: string; orgId: string; brandId: string | null }) {
   await db.transaction(async (tx) => {
     const o = await lockOrg(tx, input.orgId);
-    if (o.status !== "verified") throw new BrandOrgError("not_verified", "Verify the organisation first.");
+    if (o.status !== "verified") throw deskError("not_verified", "org_not_verified");
     await tx.update(brands).set({ brandOrgId: null }).where(eq(brands.brandOrgId, o.id));
     if (input.brandId) await tx.update(brands).set({ brandOrgId: o.id }).where(eq(brands.id, input.brandId));
     await log(tx, { orgId: o.id, target: "org", targetId: o.id, action: "link_access_brand", actorId: input.staffId });
@@ -389,6 +407,15 @@ async function lockClaim(tx: DbExecutor, claimId: string) {
   return c;
 }
 
+/** Whether a directory brand already has an approved claim (only one organisation can hold a brand). */
+async function heldByAnotherOrg(tx: DbExecutor, directoryId: string) {
+  const [other] = await tx
+    .select({ id: brandOrgClaims.id })
+    .from(brandOrgClaims)
+    .where(and(eq(brandOrgClaims.directoryId, directoryId), eq(brandOrgClaims.status, "approved")));
+  return Boolean(other);
+}
+
 export async function decideClaim(
   db: Database,
   input: { staffId: string; claimId: string; step: "verify" | "approve" | "reject"; reason?: string | null },
@@ -397,25 +424,22 @@ export async function decideClaim(
     const c = await lockClaim(tx, input.claimId);
     if (input.step === "verify") {
       if (c.status !== "pending") throw new BrandOrgError("wrong_state");
+      if (await heldByAnotherOrg(tx, c.directoryId)) throw deskError("wrong_state", "brand_held");
       await tx
         .update(brandOrgClaims)
         .set({ status: "verified", verifiedBy: input.staffId })
         .where(eq(brandOrgClaims.id, c.id));
     } else if (input.step === "approve") {
-      if (c.status !== "verified") throw new BrandOrgError("wrong_state", "Verify the claim first.");
+      if (c.status !== "verified") throw deskError("wrong_state", "claim_not_checked");
       if (c.verifiedBy === input.staffId)
         throw new BrandOrgError("four_eyes", "A different admin has to approve the claim you checked.");
-      const [other] = await tx
-        .select({ id: brandOrgClaims.id })
-        .from(brandOrgClaims)
-        .where(and(eq(brandOrgClaims.directoryId, c.directoryId), eq(brandOrgClaims.status, "approved")));
-      if (other) throw new BrandOrgError("wrong_state", "Another organisation already holds this brand.");
+      if (await heldByAnotherOrg(tx, c.directoryId)) throw deskError("wrong_state", "brand_held");
       await tx
         .update(brandOrgClaims)
         .set({ status: "approved", approvedBy: input.staffId })
         .where(eq(brandOrgClaims.id, c.id));
     } else {
-      if (!reasonOk(input.reason)) throw new BrandOrgError("invalid", "Choose a reason.");
+      if (!reasonOk(input.reason)) throw deskError("invalid", "reason_required");
       if (c.status === "approved" || c.status === "rejected") throw new BrandOrgError("wrong_state");
       await tx.update(brandOrgClaims).set({ status: "rejected" }).where(eq(brandOrgClaims.id, c.id));
     }
@@ -436,17 +460,17 @@ export async function decideLogo(
 ) {
   await db.transaction(async (tx) => {
     const c = await lockClaim(tx, input.claimId);
-    if (!c.logoKey || !c.logoStatus) throw new BrandOrgError("wrong_state", "No logo uploaded.");
+    if (!c.logoKey || !c.logoStatus) throw deskError("wrong_state", "no_logo");
     if (input.step === "verify") {
       if (c.logoStatus !== "pending") throw new BrandOrgError("wrong_state");
-      if (c.logoScan !== "clean") throw new BrandOrgError("wrong_state", "The logo hasn't passed scanning.");
+      if (c.logoScan !== "clean") throw deskError("wrong_state", "logo_not_scanned");
       await tx
         .update(brandOrgClaims)
         .set({ logoStatus: "verified", logoVerifiedBy: input.staffId })
         .where(eq(brandOrgClaims.id, c.id));
     } else if (input.step === "approve") {
-      if (c.logoStatus !== "verified") throw new BrandOrgError("wrong_state", "Check the logo first.");
-      if (c.status !== "approved") throw new BrandOrgError("wrong_state", "Approve the brand claim first.");
+      if (c.logoStatus !== "verified") throw deskError("wrong_state", "logo_not_checked");
+      if (c.status !== "approved") throw deskError("wrong_state", "claim_not_approved");
       if (c.logoVerifiedBy === input.staffId)
         throw new BrandOrgError("four_eyes", "A different admin has to approve the logo you checked.");
       await tx
@@ -454,7 +478,7 @@ export async function decideLogo(
         .set({ logoStatus: "approved", logoApprovedBy: input.staffId })
         .where(eq(brandOrgClaims.id, c.id));
     } else {
-      if (!reasonOk(input.reason)) throw new BrandOrgError("invalid", "Choose a reason.");
+      if (!reasonOk(input.reason)) throw deskError("invalid", "reason_required");
       await tx.update(brandOrgClaims).set({ logoStatus: "rejected" }).where(eq(brandOrgClaims.id, c.id));
     }
     await log(tx, {
