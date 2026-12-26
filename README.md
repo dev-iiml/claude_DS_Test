@@ -357,7 +357,7 @@ classification: [docs/DATA_CLASSIFICATION.md](docs/DATA_CLASSIFICATION.md).
   free text. Carried from the landing page in a 24-hour cookie (`cc_attr`) and disclosed on the sign-up page. Shown on
   `/insights` with small values folded together.
 - **Dev-only bureau limit** (user add-on): `DEV_BUREAU_CHECKS_PER_30_DAYS` in development/test.
-- **Dependencies:** Next.js 16.4.3 and Zod 4.6.7 (security advisories); `npm audit --omit=dev` is clean.
+- **Dependencies:** Next.js 16.5.3 (December 2026 security release; fixes from 16.5.2) and Zod 4.6.7; `npm audit --omit=dev` is clean.
 - **Accessibility:** axe (WCAG 2.1 A/AA) E2E checks on public, creator (both themes), risk, ops and partnerships
   screens; two label-in-name issues fixed.
 - **Staff MFA** was deferred (user decision); see the security review.
