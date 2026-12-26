@@ -28,6 +28,8 @@ import {
   type PassportField,
   type UnlockAudience,
 } from "./domain";
+import { applyDraft, changeContent, deleteDraft, editingState, type EditingState } from "./draft-service";
+import type { PageContent, SaveOutcome } from "./drafts";
 import { PassportError } from "./errors";
 
 /**
@@ -36,6 +38,11 @@ import { PassportError } from "./errors";
  * Publishing needs the `public_passport` consent; unlocking (codes, verified
  * brands, discoverability) needs `passport_unlock` — each granted inline, from
  * its own prompt, never bundled with anything else.
+ *
+ * While the page is live, changes to what it shows go into one draft (see
+ * `drafts.ts`): anything that shows less applies at once, the rest waits for
+ * `publishDraft`. The link, audience, codes, indexing and going offline apply
+ * at once.
  */
 
 export type PassportRow = typeof publicPassports.$inferSelect;
@@ -101,7 +108,10 @@ export async function hasVerifiedAccount(db: DbExecutor, creatorId: string): Pro
 
 export interface SharingState {
   passport: PassportRow;
+  /** The tiers the creator is editing (the draft's while one is pending). */
   tiers: FieldTiers;
+  /** Live content, pending draft and what is being edited. */
+  content: EditingState;
   published: boolean;
   suggestedSlug: string;
   canPublish: { profile: boolean; verifiedAccount: boolean; feature: boolean };
@@ -117,9 +127,11 @@ export async function getSharingState(db: Database, userId: string, now = new Da
     hasValidConsent(db, userId, CONSENT_KEYS.publicPassport, now),
     hasValidConsent(db, userId, CONSENT_KEYS.passportUnlock, now),
   ]);
+  const content = await editingState(db, passport);
   return {
     passport,
-    tiers: normaliseFieldTiers(passport.fieldTiers),
+    tiers: content.editing.tiers,
+    content,
     published: passport.status === "published" && publicConsent,
     suggestedSlug: passport.slug ?? suggestSlug(profile.handle),
     canPublish: { profile: true, verifiedAccount, feature },
@@ -178,14 +190,14 @@ export async function updateFieldTiers(
     )
       throw new PassportError("invalid", "That visibility isn't available for this field.");
   }
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const row = await lockOwn(tx, input.userId);
-    const tiers = normaliseFieldTiers({ ...normaliseFieldTiers(row.fieldTiers), ...input.tiers });
-    await tx
-      .update(publicPassports)
-      .set({ fieldTiers: tiers, ...bump(row) })
-      .where(eq(publicPassports.id, row.id));
-    await audit(tx, input.userId, row.id, "public_passport.fields_updated");
+    const { outcome } = await changeContent(tx, row, (c) => ({
+      ...c,
+      tiers: normaliseFieldTiers({ ...c.tiers, ...input.tiers }),
+    }));
+    await audit(tx, input.userId, row.id, "public_passport.fields_updated", { outcome });
+    return outcome;
   });
 }
 
@@ -197,36 +209,80 @@ export function checkBio(bio: string | null): string | null {
   return b;
 }
 
-export async function updateBio(db: Database, input: { userId: string; bio: string | null }) {
+export async function updateBio(db: Database, input: { userId: string; bio: string | null }): Promise<SaveOutcome> {
   const bio = checkBio(input.bio);
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const row = await lockOwn(tx, input.userId);
-    await tx
-      .update(publicPassports)
-      .set({ bio, ...bump(row) })
-      .where(eq(publicPassports.id, row.id));
-    await audit(tx, input.userId, row.id, "public_passport.bio_updated");
+    const { outcome } = await changeContent(tx, row, (c) => ({ ...c, bio }));
+    await audit(tx, input.userId, row.id, "public_passport.bio_updated", { outcome });
+    return outcome;
   });
 }
 
+/**
+ * Bio, field tiers and "count private work" in one save — the Visibility
+ * screen's single action. Same draft rules as the separate updates.
+ */
+export async function updatePageContent(
+  db: Database,
+  input: {
+    userId: string;
+    tiers?: Partial<Record<PassportField, FieldTier>>;
+    bio?: string | null;
+    includePrivateInTotals?: boolean;
+  },
+): Promise<SaveOutcome> {
+  for (const [field, tier] of Object.entries(input.tiers ?? {})) {
+    if (
+      !(PASSPORT_FIELDS as readonly string[]).includes(field) ||
+      !tier ||
+      !isTierAllowed(field as PassportField, tier)
+    )
+      throw new PassportError("invalid", "That visibility isn't available for this field.");
+  }
+  const bio = input.bio === undefined ? undefined : checkBio(input.bio);
+  return db.transaction(async (tx) => {
+    const row = await lockOwn(tx, input.userId);
+    const { outcome } = await changeContent(tx, row, (c): PageContent => ({
+      ...c,
+      tiers: input.tiers ? normaliseFieldTiers({ ...c.tiers, ...input.tiers }) : c.tiers,
+      bio: bio === undefined ? c.bio : bio,
+      includePrivateInTotals: input.includePrivateInTotals ?? c.includePrivateInTotals,
+    }));
+    await audit(tx, input.userId, row.id, "public_passport.content_updated", { outcome });
+    return outcome;
+  });
+}
+
+/**
+ * Search-engine indexing applies at once (it isn't part of the page content).
+ * "Count private work in totals" follows the draft rules (turning it off is
+ * immediate). Returns the draft outcome for the latter, or null.
+ */
 export async function updateToggles(
   db: Database,
   input: { userId: string; indexable?: boolean; includePrivateInTotals?: boolean },
-) {
-  await db.transaction(async (tx) => {
-    const row = await lockOwn(tx, input.userId);
-    await tx
-      .update(publicPassports)
-      .set({
-        ...(input.indexable === undefined ? {} : { indexable: input.indexable }),
-        ...(input.includePrivateInTotals === undefined ? {} : { includePrivateInTotals: input.includePrivateInTotals }),
-        ...bump(row),
-      })
-      .where(eq(publicPassports.id, row.id));
+): Promise<SaveOutcome | null> {
+  return db.transaction(async (tx) => {
+    let row = await lockOwn(tx, input.userId);
+    if (input.indexable !== undefined && input.indexable !== row.indexable) {
+      await tx
+        .update(publicPassports)
+        .set({ indexable: input.indexable, ...bump(row) })
+        .where(eq(publicPassports.id, row.id));
+      row = { ...row, indexable: input.indexable, cacheVersion: row.cacheVersion + 1 };
+    }
+    let outcome: SaveOutcome | null = null;
+    if (input.includePrivateInTotals !== undefined) {
+      const value = input.includePrivateInTotals;
+      outcome = (await changeContent(tx, row, (c) => ({ ...c, includePrivateInTotals: value }))).outcome;
+    }
     await audit(tx, input.userId, row.id, "public_passport.options_updated", {
       ...(input.indexable === undefined ? {} : { indexable: input.indexable }),
       ...(input.includePrivateInTotals === undefined ? {} : { private_in_totals: input.includePrivateInTotals }),
+      ...(outcome ? { outcome } : {}),
     });
+    return outcome;
   });
 }
 
@@ -357,6 +413,7 @@ export async function publishPassport(
       now,
     });
     if (row.status === "published") return;
+    await applyDraft(tx, row); // none expected: drafts exist only while live
     await tx
       .update(publicPassports)
       .set({ status: "published", publishedAt: now, unpublishedAt: null, ...bump(row) })
@@ -373,6 +430,8 @@ export async function unpublishPassport(
   const now = input.now ?? new Date();
   const [row] = await db.select().from(publicPassports).where(eq(publicPassports.userId, input.userId)).for("update");
   if (!row || row.status !== "published") return false;
+  // Offline, nothing is live to protect: the pending draft becomes the saved settings.
+  await applyDraft(db, row);
   await db
     .update(publicPassports)
     .set({ status: "unpublished", unpublishedAt: now, indexable: false, ...bump(row) })
@@ -384,6 +443,33 @@ export async function unpublishPassport(
 
 export async function unpublishOwnPassport(db: Database, userId: string) {
   return db.transaction((tx) => unpublishPassport(tx, { userId }));
+}
+
+// ── Drafts (live page only) ─────────────────────────────────────────────────
+
+/** "Publish changes": the pending draft becomes what the live page shows. */
+export async function publishDraft(db: Database, input: { userId: string; now?: Date }) {
+  const now = input.now ?? new Date();
+  if (!(await isFeatureEnabled(db, "public_passports")))
+    throw new PassportError("feature_off", "Public passports are paused right now. Try again later.");
+  await db.transaction(async (tx) => {
+    const row = await lockOwn(tx, input.userId);
+    if (row.status !== "published") throw new PassportError("wrong_state", "Your Passport isn't live.");
+    if (!(await hasValidConsent(tx, input.userId, CONSENT_KEYS.publicPassport, now)))
+      throw new PassportError("consent_required", "Your public Passport consent isn't in force.");
+    if (!(await applyDraft(tx, row))) throw new PassportError("wrong_state", "There are no changes to publish.");
+    await audit(tx, input.userId, row.id, "public_passport.changes_published");
+  });
+}
+
+/** "Discard changes": throws the pending draft away; the live page is unchanged. */
+export async function discardDraft(db: Database, input: { userId: string }) {
+  return db.transaction(async (tx) => {
+    const row = await lockOwn(tx, input.userId);
+    const discarded = await deleteDraft(tx, row);
+    if (discarded) await audit(tx, input.userId, row.id, "public_passport.draft_discarded");
+    return discarded;
+  });
 }
 
 /** For the Passport home card and prompts: whether the passport is live, without creating a draft. */

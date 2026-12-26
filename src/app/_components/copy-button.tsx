@@ -20,7 +20,7 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
   }
   return (
     <span className="inline-flex items-center gap-3">
-      <Button type="button" variant="secondary" size="sm" onClick={copy}>
+      <Button type="button" variant="secondary" size="sm" className="h-touch" onClick={copy}>
         {label}
       </Button>
       <span role="status" aria-live="polite" className="text-footnote text-ink-muted">

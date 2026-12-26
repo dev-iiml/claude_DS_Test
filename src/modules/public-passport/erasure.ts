@@ -1,6 +1,12 @@
 import { and, eq, lt, sql } from "drizzle-orm";
 
-import { brandEmailChallenges, brandOrgInvites, publicPassportSlugRedirects, publicPassports } from "@/db/schema";
+import {
+  brandEmailChallenges,
+  brandOrgInvites,
+  publicPassportDrafts,
+  publicPassportSlugRedirects,
+  publicPassports,
+} from "@/db/schema";
 import type { DbExecutor } from "@/db/types";
 import { enqueueJob } from "@/modules/jobs";
 
@@ -31,13 +37,26 @@ export async function invalidatePassportCache(tx: DbExecutor, userId: string) {
     .where(eq(publicPassports.userId, userId));
 }
 
-/** Erasure scope `public_passport_content`: bio, photo (object deleted by a job) and slug redirects. */
+/**
+ * Erasure scope `public_passport_content`: bio, photo (object deleted by a job), slug redirects and any pending
+ * sharing draft (its photo too).
+ */
 export async function erasePublicPassportContent(
   tx: DbExecutor,
   input: { userId: string },
 ): Promise<Record<string, number>> {
   const [row] = await tx.select().from(publicPassports).where(eq(publicPassports.userId, input.userId)).for("update");
   if (!row) return { passport_content: 0 };
+  const drafts = await tx
+    .delete(publicPassportDrafts)
+    .where(eq(publicPassportDrafts.passportId, row.id))
+    .returning({ photoKey: publicPassportDrafts.photoKey, photoProvider: publicPassportDrafts.photoProvider });
+  for (const d of drafts)
+    if (d.photoKey && d.photoKey !== row.photoKey)
+      await enqueueJob(tx, {
+        type: "public_passport_purge",
+        payload: { key: d.photoKey, provider: d.photoProvider ?? "mock" },
+      });
   await tx
     .update(publicPassports)
     .set({
@@ -59,7 +78,12 @@ export async function erasePublicPassportContent(
       type: "public_passport_purge",
       payload: { key: row.photoKey, provider: row.photoProvider ?? "mock" },
     });
-  return { passport_content: 1, passport_photo_queued: row.photoKey ? 1 : 0, passport_redirects: redirects.length };
+  return {
+    passport_content: 1,
+    passport_photo_queued: row.photoKey ? 1 : 0,
+    passport_redirects: redirects.length,
+    passport_drafts: drafts.length,
+  };
 }
 
 /** `passport_unlock` withdrawn: every code revoked, brands lose access, discoverability off. */

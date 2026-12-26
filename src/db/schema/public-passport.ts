@@ -105,6 +105,53 @@ export const publicPassports = pgTable(
 ).enableRLS();
 
 /** A changed link keeps redirecting for 30 days, then the old slug is free again. */
+/**
+ * The creator's one pending draft of what a LIVE page shows (field tiers, bio,
+ * photo, private-work totals). A row exists only while the passport is
+ * published and the draft differs from it; publishing copies it onto the
+ * passport and deletes it, discarding deletes it, taking the page offline folds
+ * it into the passport. No history is kept (decided with Aman, Dec 2026).
+ * `photo_changed` false means "same photo as the live page".
+ */
+export const publicPassportDrafts = pgTable(
+  "public_passport_drafts",
+  {
+    passportId: uuid("passport_id")
+      .primaryKey()
+      .references(() => publicPassports.id, { onDelete: "cascade" }),
+    fieldTiers: jsonb("field_tiers").$type<Record<string, string>>().notNull(),
+    bio: text("bio"),
+    includePrivateInTotals: boolean("include_private_in_totals").notNull(),
+    photoChanged: boolean("photo_changed").notNull().default(false),
+    photoKey: text("photo_key"),
+    photoMime: text("photo_mime"),
+    photoProvider: text("photo_provider"),
+    photoScan: text("photo_scan"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      "public_passport_drafts_tiers_shape",
+      sql`jsonb_typeof(${t.fieldTiers}) = 'object' and pg_column_size(${t.fieldTiers}) <= 1024`,
+    ),
+    check(
+      "public_passport_drafts_bio_length",
+      sql`${t.bio} is null or char_length(${t.bio}) <= ${sql.raw(String(BIO_MAX))}`,
+    ),
+    check("public_passport_drafts_photo_key_format", sql`${t.photoKey} is null or ${t.photoKey} ~ '^pp/[0-9a-f]{32}$'`),
+    check(
+      "public_passport_drafts_photo_shape",
+      sql`(${t.photoKey} is null) = (${t.photoScan} is null) and (${t.photoKey} is null) = (${t.photoMime} is null)
+        and (${t.photoKey} is null) = (${t.photoProvider} is null) and (${t.photoChanged} or ${t.photoKey} is null)`,
+    ),
+    check(
+      "public_passport_drafts_photo_scan_valid",
+      sql`${t.photoScan} is null or ${t.photoScan} in ('pending', 'clean', 'rejected')`,
+    ),
+  ],
+).enableRLS();
+
 export const publicPassportSlugRedirects = pgTable(
   "public_passport_slug_redirects",
   {

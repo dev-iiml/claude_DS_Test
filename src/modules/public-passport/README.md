@@ -57,9 +57,25 @@ where there is none. Wording never uses "rank", "score" or "worth".
   the bio, the photo (object deleted by the `public_passport_purge` job) and old-link redirects.
 - `passport_unlock` (c016 v1): codes, verified brands, discoverability. Off → every code revoked, audience back to
   code holders only, discoverability off. The access log is kept until account erasure.
-- Prompts: Passport home "Get your public link", a verified brand-work record, the Access request flow (a code scoped
+- Prompts: the Passport "Sharing" section, a verified brand-work record, the Access request flow (a code scoped
   to the brand's verified organisation, when the Access brand is linked to one) and the consent centre. Never in
   onboarding.
+
+## Sharing drafts (after Stage 19, decided with Aman, Dec 2026)
+
+- First time: **Visibility → Preview → Publish** (`/passport/sharing`, `/preview`, `/publish`). Nothing is public until
+  the creator publishes; while the page isn't live, edits are saved straight to `public_passports`.
+- Live: `public_passports` always holds what the page shows. Changes to the **page content** — field tiers, bio, photo,
+  "count private work in totals" — go into **one** draft (`public_passport_drafts`, one row per passport) and wait for
+  "Publish changes" (`publishDraft`). "Discard changes" (`discardDraft`) deletes it.
+- **Anything that shows less applies to the live page at once** (hide or lock a field, remove the bio or photo, stop
+  counting private work), and the draft keeps the creator's full latest choices (`drafts.ts`, `applyReductions`).
+- Not drafted (apply at once): the link, who can unlock, codes, search-engine indexing, taking the page offline.
+- Retention: the live content plus at most one draft — **no history**. A draft row exists only while the page is live
+  and differs from it; taking the page offline folds the draft into the settings. The `public_passport_content`
+  erasure scope deletes any draft and queues its photo for deletion.
+- Previews go through `view.ts` like the public page (`previewFor` / `ownerPreviewMaterial` with the draft content).
+  Viewing a live page with nothing pending never offers to publish.
 
 ## Public page
 

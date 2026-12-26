@@ -684,6 +684,16 @@ export const DATA_INVENTORY: readonly TableEntry[] = [
     retained: "settings (no bio or photo) kept unpublished so the creator can publish again",
   },
   {
+    table: "public.public_passport_drafts",
+    domain: "creator_professional",
+    sensitivity: "confidential",
+    personal: true,
+    holds: "at most one pending draft of a live page's field tiers, bio, photo reference and private-totals choice",
+    erasedBy: ["public_passport_content"],
+    retained:
+      "only while the page is live and the draft differs; deleted on publish or discard, folded into the settings when the page goes offline; no history kept",
+  },
+  {
     table: "public.public_passport_slug_redirects",
     domain: "creator_professional",
     sensitivity: "internal",

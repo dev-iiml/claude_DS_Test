@@ -5,6 +5,7 @@ import type { DbExecutor } from "@/db/types";
 import { CONSENT_KEYS, hasValidConsent } from "@/modules/consent";
 import { isFeatureEnabled } from "@/modules/integrations/change-service";
 
+import type { PageContent } from "./drafts";
 import { normaliseFieldTiers, type ViewerAccess } from "./domain";
 import { decodeUnlock } from "./keys";
 import { codeUnlockValid } from "./codes-service";
@@ -86,16 +87,29 @@ export function clearLockedCache(passportId?: string) {
   else lockedCache.clear();
 }
 
-async function sourceFor(db: DbExecutor, passport: PassportRow, now: Date): Promise<PassportSource | null> {
+/** The raw material for a page: the live settings, or (owner previews only) the content being edited. */
+async function sourceFor(
+  db: DbExecutor,
+  passport: PassportRow,
+  now: Date,
+  content?: PageContent,
+): Promise<PassportSource | null> {
   return loadPassportSource(
     db,
     { userId: passport.userId, creatorId: passport.creatorId },
-    {
-      includePrivateInTotals: passport.includePrivateInTotals,
-      hasPhoto: Boolean(passport.photoKey && passport.photoScan === "clean"),
-      bio: passport.bio,
-      now,
-    },
+    content
+      ? {
+          includePrivateInTotals: content.includePrivateInTotals,
+          hasPhoto: content.photo?.scan === "clean",
+          bio: content.bio,
+          now,
+        }
+      : {
+          includePrivateInTotals: passport.includePrivateInTotals,
+          hasPhoto: Boolean(passport.photoKey && passport.photoScan === "clean"),
+          bio: passport.bio,
+          now,
+        },
   );
 }
 
@@ -125,16 +139,33 @@ export async function passportSummaryFor(db: DbExecutor, passport: PassportRow, 
   return source ? publicSummary(source, normaliseFieldTiers(passport.fieldTiers)) : null;
 }
 
-/** The owner's preview material: every field shown (bands only), recomposed in the browser by `composePreview`. */
-export async function ownerPreviewMaterial(db: DbExecutor, passport: PassportRow, now = new Date()) {
-  const source = await sourceFor(db, passport, now);
+/**
+ * The owner's preview material: every field shown (bands only), recomposed in the browser by `composePreview`.
+ * Pass `content` to preview a pending draft (or the settings being edited) instead of the live page.
+ */
+export async function ownerPreviewMaterial(
+  db: DbExecutor,
+  passport: PassportRow,
+  now = new Date(),
+  content?: PageContent,
+) {
+  const source = await sourceFor(db, passport, now, content);
   return source ? buildPassportView(source, OPEN_TIERS, "unlocked") : null;
 }
 
-/** A creator previewing their own page as a stranger or as an unlocker (never more than an unlocker sees). */
-export async function previewFor(db: DbExecutor, passport: PassportRow, as: ViewerAccess, now = new Date()) {
-  const source = await sourceFor(db, passport, now);
-  return source ? buildPassportView(source, normaliseFieldTiers(passport.fieldTiers), as) : null;
+/**
+ * A creator previewing their own page as a stranger or as an unlocker (never more than an unlocker sees) — the live
+ * settings, or `content` (a pending draft) through the same view model.
+ */
+export async function previewFor(
+  db: DbExecutor,
+  passport: PassportRow,
+  as: ViewerAccess,
+  now = new Date(),
+  content?: PageContent,
+) {
+  const source = await sourceFor(db, passport, now, content);
+  return source ? buildPassportView(source, content?.tiers ?? normaliseFieldTiers(passport.fieldTiers), as) : null;
 }
 
 // ── Viewer access ───────────────────────────────────────────────────────────

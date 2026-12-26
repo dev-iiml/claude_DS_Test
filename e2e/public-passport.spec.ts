@@ -49,7 +49,24 @@ test.describe("Verified Creator Passport", () => {
     await page.getByRole("navigation", { name: "Passport sections" }).getByRole("link", { name: "Sharing" }).click();
     await expect(page).toHaveURL(/\/passport\/sharing$/);
 
-    // Publishing needs its own consent.
+    // Step 1 · Visibility: one save for bio, tiers and totals.
+    await expect(page.getByRole("heading", { level: 1, name: "Choose what people see" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Sharing steps" })).toContainText("Step 1 of 3");
+    await page.getByLabel("Short bio").fill("Slow travel and small-town stories.");
+    await page.getByRole("button", { name: "Save and preview" }).click();
+
+    // Step 2 · Preview: switching to "Unlocked view" shows the brand; the public view never does.
+    await expect(page).toHaveURL(/\/passport\/sharing\/preview$/);
+    const preview = page.getByRole("region", { name: "Preview" });
+    await expect(preview).toContainText("Slow travel and small-town stories.");
+    await expect(preview).not.toContainText("Wanderlane");
+    await preview.getByRole("radio", { name: "Unlocked view" }).check();
+    await expect(preview).toContainText("Wanderlane Luggage");
+    await expect(preview).not.toContainText("Peakline");
+    await page.getByRole("link", { name: "Continue to publish" }).click();
+
+    // Step 3 · Publish: needs its own consent.
+    await expect(page).toHaveURL(/\/passport\/sharing\/publish$/);
     await page.getByLabel("Your link").fill(SLUG);
     await page.getByRole("button", { name: "Publish my Passport" }).click();
     await expect(page.getByText("Agree to the consent to continue.").first()).toBeVisible();
@@ -57,12 +74,10 @@ test.describe("Verified Creator Passport", () => {
     await page.getByRole("button", { name: "Publish my Passport" }).click();
     await expect(page.getByText("Your Passport is live.")).toBeVisible();
 
-    // Live preview: switching to "Unlocked view" shows the brand; the public view never does.
-    const preview = page.getByRole("region", { name: "Preview" });
-    await expect(preview).not.toContainText("Wanderlane");
-    await preview.getByRole("radio", { name: "Unlocked view" }).check();
-    await expect(preview).toContainText("Wanderlane Luggage");
-    await expect(preview).not.toContainText("Peakline");
+    // Viewing the live page never asks to republish.
+    await page.getByRole("link", { name: /Preview your page/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Your live page" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Publish/ })).toHaveCount(0);
 
     const s = await stranger(browser);
     const res = await s.page.goto(`/p/${SLUG}`);
@@ -78,11 +93,63 @@ test.describe("Verified Creator Passport", () => {
     await s.ctx.close();
   });
 
+  test("live page: showing more waits for Publish changes; hiding applies at once", async ({ page, browser }) => {
+    await asKabir(page);
+    await page.goto("/passport/sharing");
+    await page.getByRole("link", { name: /What people see/ }).click();
+    await page.getByRole("group", { name: "Who sees city" }).getByRole("radio", { name: "Everyone" }).check();
+    await page
+      .getByRole("group", { name: "Who sees verified handles" })
+      .getByRole("radio", { name: "Unlockers" })
+      .check();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).toHaveURL(/\/passport\/sharing\/preview\?notice=live_and_draft$/);
+    await expect(page.getByText(/already off your live page/)).toBeVisible();
+
+    const s = await stranger(browser);
+    await s.page.goto(`/p/${SLUG}`);
+    await expect(s.page.getByRole("region", { name: "City" })).toHaveCount(0); // not published yet
+    expect(await s.page.content()).not.toContain("kabir.ontheroad.demo"); // locked at once
+
+    await page.getByRole("button", { name: "Publish changes" }).click();
+    await expect(page.getByText("Your changes are live.")).toBeVisible();
+    await s.page.reload();
+    await expect(s.page.getByRole("region", { name: "City" })).toBeVisible();
+
+    // Discarding leaves the live page as it is.
+    await page.getByRole("link", { name: /What people see/ }).click();
+    await page
+      .getByRole("group", { name: "Who sees verified handles" })
+      .getByRole("radio", { name: "Everyone" })
+      .check();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).toHaveURL(/notice=draft$/);
+    await page.getByRole("button", { name: "Discard changes" }).click();
+    await expect(page.getByText("Your changes were discarded.")).toBeVisible();
+    await s.page.reload();
+    expect(await s.page.content()).not.toContain("kabir.ontheroad.demo");
+
+    // Put it back: city hidden (at once), handles public (after publishing).
+    await page.getByRole("link", { name: /What people see/ }).click();
+    await page.getByRole("group", { name: "Who sees city" }).getByRole("radio", { name: "Hidden" }).check();
+    await page
+      .getByRole("group", { name: "Who sees verified handles" })
+      .getByRole("radio", { name: "Everyone" })
+      .check();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Publish changes" }).click();
+    await expect(page.getByText("Your changes are live.")).toBeVisible();
+    await s.page.reload();
+    await expect(s.page.getByRole("region", { name: "City" })).toHaveCount(0);
+    await s.ctx.close();
+  });
+
   test("an access code unlocks for that passport; revoking locks it again", async ({ page, browser }) => {
     await asKabir(page);
     await page.goto("/passport/sharing");
+    await page.getByRole("link", { name: /Who can unlock/ }).click();
     await page.getByRole("checkbox", { name: /I agree to letting the people I choose unlock my Passport/ }).check();
-    await page.getByRole("region", { name: "Who can unlock" }).getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save who can unlock" }).click();
     await expect(page.getByText("Who can unlock was saved.")).toBeVisible();
 
     await page.goto("/passport/sharing/codes");
@@ -169,9 +236,9 @@ test.describe("Verified Creator Passport", () => {
 
     // The creator opens unlocking to verified brands.
     await asKabir(page);
-    await page.goto("/passport/sharing");
+    await page.goto("/passport/sharing/unlock");
     await page.getByRole("radio", { name: /Code holders and verified brands/ }).check();
-    await page.getByRole("region", { name: "Who can unlock" }).getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save who can unlock" }).click();
     await expect(page.getByText("Who can unlock was saved.")).toBeVisible();
 
     // The brand unlocks.

@@ -21,13 +21,16 @@ import { PassportError } from "@/modules/public-passport/errors";
 import { verifiedOrgForOpportunity } from "@/modules/brand-orgs/access-service";
 import { createAccessCode, revokeAccessCode } from "@/modules/public-passport/codes-service";
 import { removePassportPhoto } from "@/modules/public-passport/photo-service";
+import type { SaveOutcome } from "@/modules/public-passport/drafts";
 import {
+  checkBio,
+  discardDraft,
+  publishDraft,
   publishPassport,
   setSlug,
   setUnlockAudience,
   unpublishOwnPassport,
-  updateBio,
-  updateFieldTiers,
+  updatePageContent,
   updateToggles,
 } from "@/modules/public-passport/settings-service";
 
@@ -37,6 +40,10 @@ import { requireMember } from "../../_lib/member";
  * Passport → Sharing (Stage 19). Thin: authorise, read, call the
  * public-passport service, report. Free text the service rejects (bio, slug,
  * code label) is never echoed back into form state.
+ *
+ * First time: Visibility (`contentAction`) → Preview → Publish. Live: edits go
+ * through the same action; what shows less applies at once, the rest waits in
+ * the draft for `publishChangesAction`.
  */
 
 const SHARING = "/passport/sharing";
@@ -72,14 +79,14 @@ export async function publishAction(_prev: FormState, form: FormData): Promise<F
   } catch (error) {
     return failure(error, "We couldn't publish your Passport.", echoSlug(error, slug));
   }
-  revalidatePath(SHARING);
+  revalidatePath(SHARING, "layout");
   redirect(`${SHARING}?notice=published`);
 }
 
 export async function unpublishAction(): Promise<void> {
   const { user } = await requireMember();
   await unpublishOwnPassport(getDb(), user.userId);
-  revalidatePath(SHARING);
+  revalidatePath(SHARING, "layout");
   redirect(`${SHARING}?notice=unpublished`);
 }
 
@@ -91,34 +98,20 @@ export async function changeSlugAction(_prev: FormState, form: FormData): Promis
   } catch (error) {
     return failure(error, "We couldn't change your link.", echoSlug(error, slug));
   }
-  revalidatePath(SHARING);
-  redirect(`${SHARING}?notice=link`);
+  revalidatePath(SHARING, "layout");
+  redirect(`${SHARING}/link?notice=link`);
 }
 
-// ── Profile (bio, photo) ────────────────────────────────────────────────────
+// ── What the page shows (bio, field tiers, private totals) ─────────────────
 
-export async function bioAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const { user } = await requireMember();
-  try {
-    await updateBio(getDb(), { userId: user.userId, bio: readText(form, "bio") ?? null });
-  } catch (error) {
-    // The bio isn't echoed when it was refused (it may hold an identifier).
-    return failure(error, "We couldn't save your bio.");
-  }
-  revalidatePath(SHARING);
-  redirect(`${SHARING}?notice=bio`);
+/** Where a save lands: first time → the Preview step; live → wherever explains what happened. */
+function afterSave(outcome: SaveOutcome): string {
+  if (outcome === "saved") return `${SHARING}/preview`;
+  if (outcome === "draft" || outcome === "live_and_draft") return `${SHARING}/preview?notice=${outcome}`;
+  return `${SHARING}?notice=${outcome}`;
 }
 
-export async function removePhotoAction(): Promise<void> {
-  const { user } = await requireMember();
-  await removePassportPhoto(getDb(), user.userId);
-  revalidatePath(SHARING);
-  redirect(`${SHARING}?notice=photo_removed`);
-}
-
-// ── What's shown ────────────────────────────────────────────────────────────
-
-export async function fieldsAction(_prev: FormState, form: FormData): Promise<FormState> {
+export async function contentAction(_prev: FormState, form: FormData): Promise<FormState> {
   const { user } = await requireMember();
   const tiers: Partial<Record<PassportField, FieldTier>> = {};
   for (const field of PASSPORT_FIELDS) {
@@ -128,28 +121,70 @@ export async function fieldsAction(_prev: FormState, form: FormData): Promise<Fo
       return formError("That visibility isn't available for one of the fields.");
     tiers[field] = v as FieldTier;
   }
+  let bio: string | null;
   try {
-    await updateFieldTiers(getDb(), { userId: user.userId, tiers });
+    bio = checkBio(readText(form, "bio") ?? null);
   } catch (error) {
-    return failure(error, "We couldn't save what's shown.");
+    // Never echo a refused bio (it may hold an identifier).
+    const message = error instanceof PassportError ? error.message : "Check your bio.";
+    return formError(message, { fieldErrors: { bio: [message] } });
   }
-  revalidatePath(SHARING);
-  redirect(`${SHARING}?notice=fields#fields`);
-}
-
-export async function optionsAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const { user } = await requireMember();
+  let outcome: SaveOutcome;
   try {
-    await updateToggles(getDb(), {
+    outcome = await updatePageContent(getDb(), {
       userId: user.userId,
-      indexable: readText(form, "indexable") === "on",
+      tiers,
+      bio,
       includePrivateInTotals: readText(form, "includePrivateInTotals") === "on",
     });
   } catch (error) {
-    return failure(error, "We couldn't save these options.");
+    // The bio isn't echoed when it was refused (it may hold an identifier).
+    return failure(error, "We couldn't save your choices.");
   }
-  revalidatePath(SHARING);
-  redirect(`${SHARING}?notice=options#options`);
+  revalidatePath(SHARING, "layout");
+  redirect(afterSave(outcome));
+}
+
+export async function removePhotoAction(): Promise<void> {
+  const { user } = await requireMember();
+  const outcome = await removePassportPhoto(getDb(), user.userId);
+  revalidatePath(SHARING, "layout");
+  redirect(outcome === "saved" ? `${SHARING}?notice=photo_removed#photo` : `${SHARING}?notice=photo_removed_live`);
+}
+
+// ── Drafts (live page) ──────────────────────────────────────────────────────
+
+export async function publishChangesAction(): Promise<void> {
+  const { user } = await requireMember();
+  try {
+    await publishDraft(getDb(), { userId: user.userId });
+  } catch (error) {
+    if (!(error instanceof PassportError))
+      logger.error("passport_sharing.publish_changes_failed", describeError(error));
+    redirect(`${SHARING}/preview?error=publish_changes`);
+  }
+  revalidatePath(SHARING, "layout");
+  redirect(`${SHARING}?notice=changes_published`);
+}
+
+export async function discardChangesAction(): Promise<void> {
+  const { user } = await requireMember();
+  await discardDraft(getDb(), { userId: user.userId });
+  revalidatePath(SHARING, "layout");
+  redirect(`${SHARING}?notice=discarded`);
+}
+
+// ── Search engines ──────────────────────────────────────────────────────────
+
+export async function indexingAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireMember();
+  try {
+    await updateToggles(getDb(), { userId: user.userId, indexable: readText(form, "indexable") === "on" });
+  } catch (error) {
+    return failure(error, "We couldn't save this option.");
+  }
+  revalidatePath(SHARING, "layout");
+  redirect(`${SHARING}/link?notice=indexing`);
 }
 
 // ── Who can unlock ──────────────────────────────────────────────────────────
@@ -173,8 +208,8 @@ export async function audienceAction(_prev: FormState, form: FormData): Promise<
   } catch (error) {
     return failure(error, "We couldn't save who can unlock.", values);
   }
-  revalidatePath(SHARING);
-  redirect(`${SHARING}?notice=audience#unlock`);
+  revalidatePath(SHARING, "layout");
+  redirect(`${SHARING}/unlock?notice=audience`);
 }
 
 // ── Access codes ────────────────────────────────────────────────────────────
