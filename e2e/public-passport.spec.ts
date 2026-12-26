@@ -46,7 +46,7 @@ test.describe("Verified Creator Passport", () => {
     await asKabir(page);
     await ensureConnectedAccount(page);
     await page.goto("/passport");
-    await page.getByRole("link", { name: /Get your public link/ }).click();
+    await page.getByRole("navigation", { name: "Passport sections" }).getByRole("link", { name: "Sharing" }).click();
     await expect(page).toHaveURL(/\/passport\/sharing$/);
 
     // Publishing needs its own consent.

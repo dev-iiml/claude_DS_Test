@@ -27,7 +27,7 @@ export default async function PointsPage() {
 
   return (
     <CreatorShell>
-      <BackLink href="/access" label="Access" />
+      <BackLink href="/access" label="Opportunities" />
       <PageHeader title="Creator Points" description="Simulated membership points for requesting Access." />
 
       <div className="flex max-w-2xl flex-col gap-8">

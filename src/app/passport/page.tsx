@@ -12,18 +12,14 @@ import {
 } from "@/components/creatorco";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { getDb } from "@/db";
-import { FEATURE_COPY, formatFeatureValue } from "@/modules/professional-graph/presentation";
-import { sharingSummary } from "@/modules/public-passport/settings-service";
 
 import { requireMember } from "../_lib/member";
 import { CreatorShell } from "../_components/creator-shell";
+import { PASSPORT_SECTIONS, SectionNav } from "../_components/section-nav";
 import { refreshAccountsAction } from "./connect-actions";
 import { CONNECT_ERROR_COPY } from "./connect/constants";
 
 export const metadata: Metadata = { title: "Creator Passport" };
-
-const SUMMARY_SIGNALS = ["professional_longevity_months", "posting_consistency_12m", "engagement_stability"] as const;
 
 const UPDATED_COPY: Record<string, string> = {
   about: "Your details were updated.",
@@ -53,14 +49,13 @@ function notice(q: Record<string, string | string[] | undefined>) {
 }
 
 export default async function PassportPage({ searchParams }: PageProps<"/passport">) {
-  const { user, passport } = await requireMember();
-  const sharing = await sharingSummary(getDb(), user.userId);
+  const { passport } = await requireMember();
   const banner = notice(await searchParams);
   const connected = passport.accounts.filter((a) => a.status === "connected");
-  const graph = passport.graph;
 
   return (
     <CreatorShell>
+      <SectionNav label="Passport sections" links={PASSPORT_SECTIONS} current="/passport" />
       <PageHeader title="Passport" description="Your creator profile and the evidence behind it." />
 
       {banner ? (
@@ -103,35 +98,6 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
               />
             ))}
           </ListGroup>
-
-          <ListGroup
-            id="sharing"
-            label="Public Passport"
-            footer="You choose what everyone sees, and who can unlock more: people you give a code to and, if you allow it, verified brands."
-          >
-            {sharing.published && sharing.slug ? (
-              <ListRow
-                href="/passport/sharing"
-                label="Your public link"
-                detail={`/p/${sharing.slug}`}
-                accessory={<StatusBadge tone="success">Live</StatusBadge>}
-              />
-            ) : (
-              <ListRow
-                href="/passport/sharing"
-                label={<span className="text-gold">Get your public link</span>}
-                detail="A shareable page for your verified creator profile"
-              />
-            )}
-          </ListGroup>
-
-          <ListGroup id="brand-work" label="Verified brand work">
-            <ListRow
-              href="/passport/brand-work"
-              label="Brand collaborations"
-              detail="Add work with brands and back it with an invoice or agreement. Verified work earns Creator Points."
-            />
-          </ListGroup>
         </div>
 
         <div className="flex flex-col gap-8">
@@ -165,7 +131,7 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
                   detail={`@${a.handle} · self-declared`}
                   accessory={
                     a.connectable ? (
-                      <Button asChild size="sm" variant="secondary">
+                      <Button asChild size="sm" variant="secondary" className="h-touch">
                         <Link
                           href={`/passport/connect?platform=${a.platform}`}
                           aria-label={`Connect ${a.platformLabel}`}
@@ -195,52 +161,14 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
           </ListGroup>
 
           <ListGroup
-            id="signals"
-            label="Professional signals"
-            action={
-              graph ? (
-                <Link href="/passport/signals" className="text-subhead text-gold">
-                  See all
-                </Link>
-              ) : null
-            }
-            footer={
-              graph
-                ? `About your creator business — not a credit score. Updated ${dayMonth.format(graph.computedAt)}.`
-                : "Optional, with its own consent. Signals describe your creator business — they are not a credit score."
-            }
-          >
-            {graph ? (
-              SUMMARY_SIGNALS.map((key) => {
-                const f = graph.features.find((x) => x.key === key);
-                return (
-                  <ListRow
-                    key={key}
-                    label={FEATURE_COPY[key].label}
-                    value={formatFeatureValue(key, f?.value ?? null)}
-                  />
-                );
-              })
-            ) : passport.consents.professionalAnalytics ? (
-              <ListRow
-                href="/passport/connect"
-                label="Connect an account to see signals"
-                detail="Signals are computed from connected accounts."
-              />
-            ) : (
-              <ListRow
-                href="/passport/signals"
-                label="Turn on professional signals"
-                detail="See how your creator business is trending."
-              />
-            )}
-          </ListGroup>
-
-          <ListGroup
             id="about"
             label="About you"
             action={
-              <Link href="/passport/edit/about" className="text-subhead text-gold" aria-label="Edit about you">
+              <Link
+                href="/passport/edit/about"
+                className="-my-3 inline-flex min-h-touch items-center text-subhead text-gold"
+                aria-label="Edit about you"
+              >
                 Edit
               </Link>
             }
@@ -256,7 +184,11 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
             id="creator"
             label="Creator profile"
             action={
-              <Link href="/passport/edit/profile" className="text-subhead text-gold" aria-label="Edit creator profile">
+              <Link
+                href="/passport/edit/profile"
+                className="-my-3 inline-flex min-h-touch items-center text-subhead text-gold"
+                aria-label="Edit creator profile"
+              >
                 Edit
               </Link>
             }
@@ -277,7 +209,11 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
             id="business"
             label="Business"
             action={
-              <Link href="/passport/edit/business" className="text-subhead text-gold" aria-label="Edit business">
+              <Link
+                href="/passport/edit/business"
+                className="-my-3 inline-flex min-h-touch items-center text-subhead text-gold"
+                aria-label="Edit business"
+              >
                 Edit
               </Link>
             }
@@ -290,7 +226,11 @@ export default async function PassportPage({ searchParams }: PageProps<"/passpor
             id="interests"
             label="Interests"
             action={
-              <Link href="/passport/edit/interests" className="text-subhead text-gold" aria-label="Edit interests">
+              <Link
+                href="/passport/edit/interests"
+                className="-my-3 inline-flex min-h-touch items-center text-subhead text-gold"
+                aria-label="Edit interests"
+              >
                 Edit
               </Link>
             }

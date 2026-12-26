@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 
-import { BackLink, PageHeader } from "@/components/creatorco";
+import { BackLink, PageHeader, ProgressSteps } from "@/components/creatorco";
+import { RECORD_STEPS } from "@/modules/brand-work/presentation";
 import { getDb } from "@/db";
 import { getRecordForCreator } from "@/modules/brand-work";
 
@@ -11,7 +12,7 @@ import { CreatorShell } from "../../../../_components/creator-shell";
 import { istToday } from "../../_lib";
 import { RecordForm } from "../../record-form";
 
-export const metadata: Metadata = { title: "Edit brand work" };
+export const metadata: Metadata = { title: "Edit collaboration" };
 
 export default async function EditBrandWorkPage({ params }: PageProps<"/passport/brand-work/[id]/edit">) {
   const { user } = await requireMember();
@@ -22,8 +23,12 @@ export default async function EditBrandWorkPage({ params }: PageProps<"/passport
   if (r.verificationStatus !== "draft" && r.verificationStatus !== "needs_info") redirect(`/passport/brand-work/${id}`);
   return (
     <CreatorShell>
-      <BackLink href={`/passport/brand-work/${id}`} label="Brand work" />
-      <PageHeader title="Edit brand work" />
+      <BackLink href={`/passport/brand-work/${id}`} label={r.brandName ?? r.endBrandName} />
+      <ProgressSteps steps={RECORD_STEPS} currentKey="details" label="Brand work progress" className="mb-6 max-w-2xl" />
+      <PageHeader
+        title="Edit collaboration"
+        description="Changes are saved to this record — your documents stay attached."
+      />
       <div className="max-w-2xl">
         <RecordForm
           recordId={id}

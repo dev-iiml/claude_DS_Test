@@ -11,100 +11,94 @@ import {
   StatusBadge,
 } from "@/components/creatorco";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDb } from "@/db";
-import { listOpportunitiesForCreator } from "@/modules/access";
+import { listOpportunitiesForCreator, listRequestsForCreator } from "@/modules/access";
+import { listRecordsForCreator } from "@/modules/brand-work";
 import { OPPORTUNITY_KIND_LABELS } from "@/modules/access/presentation";
 import { getCreatorDashboard } from "@/modules/creator-profile/queries";
 import { getOpenApplication, listApplications } from "@/modules/financial-eligibility/application-service";
 import { getCreatorLenderView } from "@/modules/lending";
-import { FEATURE_COPY, formatFeatureValue } from "@/modules/professional-graph/presentation";
 import { getPointsSummary } from "@/modules/rewards/ledger-service";
 import { formatPoints } from "@/modules/rewards/rules";
 
 import { requireMember } from "../_lib/member";
 import { lenderBadge } from "../eligibility/_lib/lender-badge";
 import { CreatorShell } from "../_components/creator-shell";
+import { buildHomeQueue, type QueueItem } from "./_lib/queue";
 
 export const metadata: Metadata = { title: "Home" };
 
-const HIGHLIGHTS = ["professional_longevity_months", "total_audience", "engagement_rate_3m"] as const;
+function QueueRow({ item }: { item: QueueItem }) {
+  return (
+    <ListRow
+      href={item.href}
+      label={item.label}
+      detail={item.detail}
+      accessory={<StatusBadge tone={item.badge.tone}>{item.badge.label}</StatusBadge>}
+    />
+  );
+}
 
 export default async function HomePage({ searchParams }: PageProps<"/dashboard">) {
   const { user, passport } = await requireMember();
-  const view = await getCreatorDashboard(getDb(), user.userId);
-  const openCheck = await getOpenApplication({ db: getDb() }, user.userId);
-  // The latest check shared with a partner lender (its decision, once reviewed). Looked up even when a newer check is
-  // open, so starting a new check never hides an offer or decision on an earlier one.
-  const sentCheck = (await listApplications(getDb(), user.userId)).find((a) => a.status === "submitted") ?? null;
+  const db = getDb();
+  // Independent reads in one round; each is scoped to this creator.
+  const [view, openCheck, checks, work, requests, opportunities, points] = await Promise.all([
+    getCreatorDashboard(db, user.userId),
+    getOpenApplication({ db }, user.userId),
+    listApplications(db, user.userId),
+    listRecordsForCreator(db, user.userId),
+    listRequestsForCreator(db, user.userId),
+    listOpportunitiesForCreator(db, { userId: user.userId, creatorId: passport.creatorId }),
+    getPointsSummary(db, passport.creatorId, 0),
+  ]);
+  // The latest check shared with a partner lender — looked up even when a newer check is open, so starting a new
+  // check never hides an offer or decision on an earlier one.
+  const sentCheck = checks.find((a) => a.status === "submitted") ?? null;
   const sentView = sentCheck
-    ? await getCreatorLenderView(getDb(), { userId: user.userId, applicationId: sentCheck.id })
+    ? await getCreatorLenderView(db, { userId: user.userId, applicationId: sentCheck.id })
     : null;
   const sentBadge = sentView ? lenderBadge(sentView) : null;
   const simulatedPilot = sentView !== null && "simulated" in sentView && sentView.simulated === true;
-  const [opportunities, points] = await Promise.all([
-    listOpportunitiesForCreator(getDb(), { userId: user.userId, creatorId: passport.creatorId }),
-    getPointsSummary(getDb(), passport.creatorId, 0),
-  ]);
   // What the creator can act on first; tier-locked and full ones after.
   const rank = (a: string) => (a === "open" || a === "requested" || a === "approved" ? 0 : 1);
   const featured = [...opportunities].sort((a, b) => rank(a.availability) - rank(b.availability)).slice(0, 3);
   const { welcome } = await searchParams;
 
-  const sentLink =
-    sentCheck && sentBadge ? (
-      <Link href={`/eligibility/${sentCheck.id}`}>
-        {sentBadge.label === "Offer ready"
-          ? "View your offer"
-          : sentBadge.actionable
-            ? "View the decision"
-            : "View your check"}
-      </Link>
-    ) : null;
-  const openLink = (className?: string) => (
-    <Link
-      href={openCheck?.status === "inputs_ready" ? `/eligibility/${openCheck.id}` : "/eligibility"}
-      className={className}
-    >
-      {openCheck?.status === "inputs_ready"
-        ? "Review and share"
-        : openCheck
-          ? sentCheck
-            ? "Continue your new check"
-            : "Continue your check"
-          : "Check financial eligibility"}
-    </Link>
-  );
-
   const connected = passport.accounts.filter((a) => a.status === "connected").length;
-  const declared = passport.connectablePlatforms.find((p) => p.declaredHandle);
+  const declared = passport.connectablePlatforms.find((p) => p.declaredHandle) ?? null;
   // Profile details (asked in onboarding) and verification (connecting an account) are separate states.
   const missingDetails = view ? view.completion.items.filter((i) => !i.done && i.key !== "connected") : [];
-  const nextSteps = [
-    connected === 0 && {
-      href: declared ? `/passport/connect?platform=${declared.code}` : "/passport/connect",
-      label: declared ? `Connect ${declared.label} to verify your creator activity` : "Connect a creator account",
-      detail: "Until then, your activity shows as self-declared.",
-    },
-    !passport.consents.professionalAnalytics && {
-      href: "/passport/signals",
-      label: "Turn on professional signals",
-      detail: "Optional. See how your creator business is trending.",
-    },
-    missingDetails.length > 0 && {
-      href: "/passport",
-      label: "Add missing profile details",
-      detail: missingDetails.map((i) => i.label).join(", "),
-    },
-  ].filter((s): s is { href: string; label: string; detail: string } => Boolean(s));
 
-  const highlights = passport.graph
-    ? HIGHLIGHTS.map((key) => {
-        const f = passport.graph!.features.find((x) => x.key === key);
-        return { key, label: FEATURE_COPY[key].label, value: formatFeatureValue(key, f?.value ?? null) };
-      })
-    : null;
+  const queue = buildHomeQueue({
+    work: work.map((r) => ({
+      id: r.id,
+      title: r.brandName ?? r.endBrandName,
+      status: r.verificationStatus,
+      message: r.message,
+      updatedAt: r.verifiedAt ?? r.submittedAt ?? r.createdAt,
+    })),
+    requests,
+    openCheck: openCheck
+      ? { id: openCheck.id, status: openCheck.status as "draft" | "inputs_ready", updatedAt: openCheck.updatedAt }
+      : null,
+    sharedCheck:
+      sentCheck && sentBadge && sentView
+        ? {
+            id: sentCheck.id,
+            badge: sentBadge,
+            offerExpiresAt: sentView.stage === "decided" ? (sentView.offer?.expiresAt ?? null) : null,
+            updatedAt: sentView.stage === "decided" ? sentView.decidedAt : sentCheck.createdAt,
+          }
+        : null,
+    setup: {
+      connected: connected > 0,
+      declared: declared ? { code: declared.code, label: declared.label } : null,
+      signalsOn: passport.consents.professionalAnalytics,
+      missingDetails: missingDetails.map((i) => i.label),
+    },
+  });
+  const caughtUp = !queue.attention.length && !queue.inProgress.length && !queue.nextStep;
 
   return (
     <CreatorShell>
@@ -117,7 +111,7 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
       ) : null}
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,420px)_1fr] lg:items-start">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3">
           <Link href="/passport" className="block rounded-xl">
             {/* Visible content stays part of the name (WCAG 2.5.3 label in name). */}
             <span className="sr-only">Open your Creator Passport: </span>
@@ -133,108 +127,66 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
             {missingDetails.length ? "Profile details missing" : "Profile created"} ·{" "}
             {connected > 0 ? "Creator activity verified" : "Creator activity not verified yet"}
           </p>
+          <Link
+            href="/passport/status"
+            className="flex min-h-touch items-center gap-2 self-start px-1 text-footnote text-ink-muted"
+          >
+            <CreatorStatusBadge tier={passport.tier} />
+            <span className="text-gold">How Creator Status works</span>
+          </Link>
         </div>
 
         <div className="flex flex-col gap-8">
-          {nextSteps.length ? (
-            <ListGroup id="next" label="Next steps">
-              {nextSteps.map((s) => (
-                <ListRow key={s.href} href={s.href} label={s.label} detail={s.detail} />
+          {queue.attention.length ? (
+            <ListGroup id="attention" label="Needs your attention">
+              {queue.attention.map((i) => (
+                <QueueRow key={i.key} item={i} />
               ))}
             </ListGroup>
           ) : null}
 
-          {highlights ? (
-            <ListGroup
-              id="signals"
-              label="Professional signals"
-              action={
-                <Link href="/passport/signals" className="text-subhead text-gold">
-                  See all
-                </Link>
-              }
-              footer="About your creator business — not a credit score."
-            >
-              {highlights.map((h) => (
-                <ListRow key={h.key} label={h.label} value={h.value} />
+          {queue.inProgress.length ? (
+            <ListGroup id="progress" label="In progress">
+              {queue.inProgress.map((i) => (
+                <QueueRow key={i.key} item={i} />
               ))}
             </ListGroup>
           ) : null}
+
+          {queue.nextStep ? (
+            <ListGroup id="next" label="Next step">
+              <ListRow href={queue.nextStep.href} label={queue.nextStep.label} detail={queue.nextStep.detail} />
+            </ListGroup>
+          ) : null}
+
+          {caughtUp ? <p className="px-1 text-subhead text-ink-muted">You&rsquo;re all caught up.</p> : null}
+
+          <ListGroup
+            id="finance"
+            label="Financial eligibility"
+            footer={
+              simulatedPilot
+                ? "Simulated pilot — illustrative terms only. No loan will be made."
+                : "Any eligibility shown is a CreatorCo recommendation, subject to partner-lender approval."
+            }
+          >
+            {openCheck || sentCheck ? (
+              <ListRow href="/eligibility" label="Your financial checks" detail="Open and past checks" />
+            ) : (
+              <ListRow
+                href="/eligibility"
+                label="Check financial eligibility"
+                detail="Optional, with its own separate consent."
+              />
+            )}
+          </ListGroup>
         </div>
       </div>
 
-      <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-3">
-              <CardTitle>Creator Status</CardTitle>
-              <CreatorStatusBadge tier={passport.tier} />
-            </div>
-            <CardDescription>Your professional standing in the network.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col items-start gap-4">
-            <p className="text-subhead text-ink-muted">
-              Built from verified activity, longevity, reach, engagement and consistency. It never affects financial
-              eligibility.
-            </p>
-            <Button asChild variant="secondary" size="sm">
-              <Link href="/passport/status">See how Status works</Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-3">
-              <CardTitle>Financial eligibility</CardTitle>
-              {sentBadge && (sentBadge.actionable || !openCheck) ? (
-                <StatusBadge tone={sentBadge.tone}>{sentBadge.label}</StatusBadge>
-              ) : openCheck ? (
-                <StatusBadge tone={openCheck.status === "inputs_ready" ? "brand" : "info"}>
-                  {openCheck.status === "inputs_ready" ? "Ready to share" : "In progress"}
-                </StatusBadge>
-              ) : null}
-            </div>
-            <CardDescription>
-              {simulatedPilot
-                ? "Simulated pilot — illustrative terms only. No loan will be made."
-                : "Optional, with its own separate consent."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col items-start gap-4">
-            <p className="text-subhead text-ink-muted">
-              Any eligibility shown will be a CreatorCo recommendation, subject to partner-lender approval.
-            </p>
-            {/* An offer or decision on a shared check comes first; an open check is the other action. */}
-            <div className="flex flex-wrap items-center gap-3">
-              {sentLink && (sentBadge?.actionable || !openCheck) ? (
-                <>
-                  <Button asChild variant="secondary" size="sm">
-                    {sentLink}
-                  </Button>
-                  {openCheck ? openLink("text-subhead text-gold") : null}
-                </>
-              ) : (
-                <>
-                  <Button asChild variant="secondary" size="sm">
-                    {openLink()}
-                  </Button>
-                  {sentLink ? (
-                    <Link href={`/eligibility/${sentCheck!.id}`} className="text-subhead text-gold">
-                      View your shared check
-                    </Link>
-                  ) : null}
-                </>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <section aria-labelledby="access-heading" className="mt-10">
+      <section aria-labelledby="opportunities-heading" className="mt-10">
         <div className="mb-3 flex items-end justify-between gap-3">
-          <SectionHeading id="access-heading">Access</SectionHeading>
-          <Link href="/access" className="text-subhead text-gold">
+          <SectionHeading id="opportunities-heading">Opportunities</SectionHeading>
+          <Link href="/access" className="flex min-h-touch items-center text-subhead text-gold">
             See all
           </Link>
         </div>
@@ -259,7 +211,10 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
           <p className="text-subhead text-ink-muted">Nothing open right now.</p>
         )}
         <p className="mt-2 text-footnote text-ink-subtle">
-          <Link href="/access/points" className="text-gold underline underline-offset-2">
+          <Link
+            href="/access/points"
+            className="inline-flex min-h-touch items-center text-gold underline underline-offset-2"
+          >
             {formatPoints(points.balance)} available
           </Link>{" "}
           · Preview with sample brands.

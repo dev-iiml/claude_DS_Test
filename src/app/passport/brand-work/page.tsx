@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { BackLink, ListGroup, ListRow, PageHeader, StatusBadge } from "@/components/creatorco";
+import { ListGroup, ListRow, PageHeader, StatusBadge } from "@/components/creatorco";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { getDb } from "@/db";
@@ -12,6 +12,7 @@ import { formatPoints } from "@/modules/rewards/rules";
 
 import { requireMember } from "../../_lib/member";
 import { CreatorShell } from "../../_components/creator-shell";
+import { PASSPORT_SECTIONS, SectionNav } from "../../_components/section-nav";
 
 export const metadata: Metadata = { title: "Verified brand work" };
 
@@ -32,7 +33,7 @@ export default async function BrandWorkPage({ searchParams }: PageProps<"/passpo
 
   return (
     <CreatorShell>
-      <BackLink href="/passport" label="Passport" />
+      <SectionNav label="Passport sections" links={PASSPORT_SECTIONS} current="/passport/brand-work" />
       <PageHeader
         title="Verified brand work"
         description="Your collaborations with brands, checked against your invoices, purchase orders or agreements. It builds your professional record — it isn't a credit product."

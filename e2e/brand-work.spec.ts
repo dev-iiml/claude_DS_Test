@@ -79,6 +79,8 @@ test.describe("Verified brand work (Stage 18)", () => {
     });
     await page.getByRole("button", { name: "Upload" }).click();
     await expect(page.getByText("No documents yet")).toBeHidden();
+    await page.getByRole("link", { name: "Continue to review" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Review and send" })).toBeVisible();
     await page.getByRole("button", { name: "Send for verification" }).click();
     await expect(page.getByText("In review").first()).toBeVisible();
 

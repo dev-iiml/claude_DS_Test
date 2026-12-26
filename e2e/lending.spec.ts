@@ -114,7 +114,10 @@ test.describe("partner lender (Stage 12)", () => {
     await expect(page.getByRole("link", { name: "Continue your new check" })).toBeVisible();
     await request.delete(`/api/v1/eligibility/${draft.id}`, { headers: check.headers });
     await page.reload();
-    await page.getByRole("link", { name: hasOffer ? "View your offer" : "View the decision" }).click();
+    await page
+      .getByRole("region", { name: "Needs your attention" })
+      .getByRole("link", { name: hasOffer ? /Your offer is ready/ : /A partner-lender decision is ready/ })
+      .click();
     await expect(page).toHaveURL(new RegExp(`/eligibility/${check.id}$`));
     await page.goto("/eligibility");
     await page

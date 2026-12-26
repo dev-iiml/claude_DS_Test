@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { BackLink, ListGroup, ListRow, PageHeader, StatusBadge } from "@/components/creatorco";
+import { ListGroup, ListRow, PageHeader, StatusBadge } from "@/components/creatorco";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { getDb } from "@/db";
@@ -14,6 +14,7 @@ import { getSharingState } from "@/modules/public-passport/settings-service";
 import { requireMember } from "../../_lib/member";
 import { CopyButton } from "../../_components/copy-button";
 import { CreatorShell } from "../../_components/creator-shell";
+import { PASSPORT_SECTIONS, SectionNav } from "../../_components/section-nav";
 import { pendingConsent } from "../brand-work/_lib";
 import { removePhotoAction, unpublishAction } from "./actions";
 import { AudienceForm, BioForm, FieldsForm, OptionsForm, PublishForm, SlugForm } from "./forms";
@@ -63,7 +64,7 @@ export default async function SharingPage({ searchParams }: PageProps<"/passport
 
   return (
     <CreatorShell>
-      <BackLink href="/passport" label="Passport" />
+      <SectionNav label="Passport sections" links={PASSPORT_SECTIONS} current="/passport/sharing" />
       <PageHeader
         title="Sharing"
         description="A public page for your creator profile. You choose what everyone sees, and who can unlock more: people you give a code to and, if you allow it, any brand CreatorCo has verified."
