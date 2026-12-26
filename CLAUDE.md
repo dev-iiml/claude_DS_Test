@@ -38,7 +38,11 @@ iPhone-first, step 1 (after Stage 19): four tabs — Home, Passport, Access, Acc
 Opportunities was reverted). Home is an action queue (`dashboard/_lib/queue.ts`: needs your
 attention → in progress → next step). Passport and Access use route section links (`_components/section-nav.tsx`),
 My requests is its own list (`/access/requests`), and brand work is details → evidence → review and send
-(`/passport/brand-work/[id]/review`). Sharing draft/live and shorter onboarding are not built yet.
+(`/passport/brand-work/[id]/review`).
+
+Passport sharing drafts (Dec 2026, `public-passport/drafts.ts` + `draft-service.ts`): first time Visibility → Preview →
+Publish; once live, changes to what the page shows wait in ONE draft (`public_passport_drafts`) for "Publish changes",
+except anything that shows less, which applies at once. Live + one draft, no history (Aman).
 
 ## Implementation conventions (established in Stages 00–04)
 
@@ -165,4 +169,8 @@ My requests is its own list (`/access/requests`), and brand work is details → 
   Section links are routes (`aria-current="page"`), not tabs. Status labels name real states only — a pending access
   request is "Decision pending", a brand-work record still being scanned is "Checking documents". Home queue items come
   from existing data; never invent a deadline.
+- Sharing drafts: the `public_passports` row is always the LIVE page. Content edits go through `changeContent` (never
+  update tiers/bio/photo/private-totals directly): not live → saved; live → reductions applied at once, the rest kept
+  in the draft. A draft row exists only while the page is live; offline folds it in; `public_passport_content`
+  erasure deletes it. Owner previews of a draft go through `previewFor`/`ownerPreviewMaterial` with the draft content.
 - Before handing off, run `npm run check`, then `npm run build && npm run test:e2e`.
