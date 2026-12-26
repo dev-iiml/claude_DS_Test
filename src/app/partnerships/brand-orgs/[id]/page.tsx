@@ -100,6 +100,8 @@ export default async function BrandOrgPage({ params, searchParams }: PageProps<"
       : undefined;
   const linked = r.accessBrands.find((b) => b.brandOrgId === o.id);
 
+  const checkNote = r.reviews.find((v) => v.target === "org" && v.action === "verify")?.note ?? null;
+
   return (
     <PartnershipsShell role={staff.role}>
       <BackLink href="/partnerships/brand-orgs" label="Brand organisations" />
@@ -167,18 +169,51 @@ export default async function BrandOrgPage({ params, searchParams }: PageProps<"
             </h2>
             <div className="flex flex-wrap items-center gap-3">
               {!o.verifiedBy ? (
-                <form action={verifyOrgAction}>
+                <form action={verifyOrgAction} className="flex w-full max-w-xl flex-col gap-3">
                   <input type="hidden" name="orgId" value={o.id} />
-                  <Button type="submit" disabled={!r.lookup}>
-                    Mark as checked
-                  </Button>
+                  {r.lookup && !r.lookup.nameMatches ? (
+                    <div className="flex flex-col gap-2">
+                      <label htmlFor="mismatch-note" className="text-subhead font-medium">
+                        Note on the name mismatch <span className="font-normal text-ink-subtle">Required</span>
+                      </label>
+                      <p id="mismatch-note-help" className="text-footnote text-ink-muted">
+                        The register shows a different name. Explain why this is still the same organisation (for
+                        example a trading name or a recent name change). The approving admin sees this note.
+                      </p>
+                      <textarea
+                        id="mismatch-note"
+                        name="note"
+                        required
+                        minLength={10}
+                        maxLength={500}
+                        rows={3}
+                        aria-describedby="mismatch-note-help"
+                        className="rounded-control bg-elevated px-3 py-2 text-body ring-1 ring-line ring-inset"
+                      />
+                    </div>
+                  ) : null}
+                  <div>
+                    <Button type="submit" disabled={!r.lookup}>
+                      Mark as checked
+                    </Button>
+                  </div>
                 </form>
               ) : o.verifiedBy === staff.userId ? (
                 <p className="text-subhead text-ink-muted">You checked this. A different admin approves.</p>
               ) : (
-                <form action={approveOrgAction}>
+                <form action={approveOrgAction} className="flex flex-col gap-3">
                   <input type="hidden" name="orgId" value={o.id} />
-                  <Button type="submit">Approve — verify organisation</Button>
+                  {checkNote ? (
+                    <div className="rounded-lg bg-surface p-4 ring-1 ring-line ring-inset">
+                      <p className="text-footnote font-medium text-ink-muted">
+                        Checker&apos;s note on the name mismatch
+                      </p>
+                      <p className="mt-1 text-body whitespace-pre-line">{checkNote}</p>
+                    </div>
+                  ) : null}
+                  <div>
+                    <Button type="submit">Approve — verify organisation</Button>
+                  </div>
                 </form>
               )}
             </div>
@@ -377,7 +412,7 @@ export default async function BrandOrgPage({ params, searchParams }: PageProps<"
               <ListRow
                 key={v.id}
                 label={`${v.target} · ${v.action.replaceAll("_", " ")}`}
-                detail={`${v.actorEmail ?? "staff"}${v.reasonCode ? ` · ${v.reasonCode.replaceAll("_", " ")}` : ""}`}
+                detail={`${v.actorEmail ?? "staff"}${v.reasonCode ? ` · ${v.reasonCode.replaceAll("_", " ")}` : ""}${v.note ? ` · note: ${v.note}` : ""}`}
                 value={dateTime.format(v.createdAt)}
               />
             ))

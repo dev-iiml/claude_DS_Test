@@ -59,7 +59,12 @@ export async function lookupAction(form: FormData) {
 }
 
 export async function verifyOrgAction(form: FormData) {
-  await run(readText(form, "orgId"), (staffId, orgId) => verifyOrg(getDb(), { staffId, orgId }), "verified");
+  // The note is staff free text: never echoed back through the URL (only a fixed notice key is).
+  await run(
+    readText(form, "orgId"),
+    (staffId, orgId) => verifyOrg(getDb(), { staffId, orgId, note: readText(form, "note") ?? null }),
+    "verified",
+  );
 }
 
 export async function approveOrgAction(form: FormData) {

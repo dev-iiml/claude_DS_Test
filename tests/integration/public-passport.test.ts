@@ -128,7 +128,12 @@ async function verifiedOrg(opts: { domain?: string } = {}) {
   const a = await staffUser(db, "partnerships_admin");
   const b = await staffUser(db, "partnerships_admin");
   await runCompanyLookup(db, { staffId: a, orgId: r.orgId, production: false });
-  await verifyOrg(db, { staffId: a, orgId: r.orgId });
+  // The mock register returns a different name, so the check needs a note.
+  await verifyOrg(db, {
+    staffId: a,
+    orgId: r.orgId,
+    note: "Trading name differs from the registered name; website and email domain match.",
+  });
   await approveOrg(db, { staffId: b, orgId: r.orgId });
   return { ...r, staffA: a, staffB: b };
 }
@@ -518,7 +523,20 @@ describe("brand organisations", () => {
     const a = await staffUser(db, "partnerships_admin");
     await expect(verifyOrg(db, { staffId: a, orgId: r.orgId })).rejects.toBeInstanceOf(BrandOrgError);
     await runCompanyLookup(db, { staffId: a, orgId: r.orgId, production: false });
-    await verifyOrg(db, { staffId: a, orgId: r.orgId });
+    // A register name that doesn't match needs a note — and the note can't carry identifiers.
+    await expect(verifyOrg(db, { staffId: a, orgId: r.orgId })).rejects.toMatchObject({
+      detail: "mismatch_note_required",
+    });
+    await expect(
+      verifyOrg(db, { staffId: a, orgId: r.orgId, note: "Call the founder on 9876543210 to confirm." }),
+    ).rejects.toMatchObject({ detail: "note_restricted" });
+    await verifyOrg(db, {
+      staffId: a,
+      orgId: r.orgId,
+      note: "Trading name differs from the registered name; website and email domain match.",
+    });
+    const review = await getOrgForReview(db, r.orgId);
+    expect(review!.reviews.find((v) => v.action === "verify")?.note).toContain("Trading name");
     await expect(approveOrg(db, { staffId: a, orgId: r.orgId })).rejects.toMatchObject({ code: "four_eyes" });
     await expect(
       db.update(brandOrgs).set({ status: "verified", approvedBy: a }).where(eq(brandOrgs.id, r.orgId)),

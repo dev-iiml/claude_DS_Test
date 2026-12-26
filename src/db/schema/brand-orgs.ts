@@ -232,11 +232,14 @@ export const brandOrgReviews = pgTable(
     targetId: uuid("target_id").notNull(),
     action: text("action", { enum: REVIEW_ACTIONS }).notNull(),
     reasonCode: text("reason_code"),
+    /** Staff note — required when checking an organisation whose register name doesn't match (Aman, Dec 2026). */
+    note: text("note"),
     actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [
     index("brand_org_reviews_org_idx").on(t.orgId, t.createdAt),
+    check("brand_org_reviews_note_length", sql`${t.note} is null or char_length(${t.note}) between 10 and 500`),
     check("brand_org_reviews_target_valid", sql`${t.target} in (${sqlInList(REVIEW_TARGETS)})`),
     check("brand_org_reviews_action_valid", sql`${t.action} in (${sqlInList(REVIEW_ACTIONS)})`),
     check("brand_org_reviews_reason_format", sql`${t.reasonCode} is null or ${t.reasonCode} ~ '^[a-z_]{2,40}$'`),

@@ -221,6 +221,8 @@ test.describe("Verified Creator Passport", () => {
     await a.page.getByRole("link", { name: new RegExp(orgName) }).click();
     await a.page.getByRole("region", { name: "Company register" }).getByRole("button", { name: "Check" }).click();
     await expect(a.page.getByText("Company register checked.")).toBeVisible();
+    // The mock register returns a different name: the check needs a note, which the approver sees.
+    await a.page.getByLabel(/Note on the name mismatch/).fill("Trading name differs from the registered company name.");
     await a.page.getByRole("button", { name: "Mark as checked" }).click();
     await expect(a.page.getByText("You checked this. A different admin approves.")).toBeVisible();
     const orgUrl = a.page.url().split("?")[0]!;
@@ -230,6 +232,7 @@ test.describe("Verified Creator Passport", () => {
     await signIn(c.page, "partnerships.approver@staff.creatorco.test", DEMO_PASSWORD);
     await expect(c.page).toHaveURL(/\/partnerships/);
     await c.page.goto(orgUrl);
+    await expect(c.page.getByText("Trading name differs from the registered company name.").first()).toBeVisible();
     await c.page.getByRole("button", { name: "Approve — verify organisation" }).click();
     await expect(c.page.getByText("Organisation verified.")).toBeVisible();
     await c.ctx.close();

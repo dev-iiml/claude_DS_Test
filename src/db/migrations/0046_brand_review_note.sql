@@ -1,0 +1,2 @@
+ALTER TABLE "brand_org_reviews" ADD COLUMN "note" text;--> statement-breakpoint
+ALTER TABLE "brand_org_reviews" ADD CONSTRAINT "brand_org_reviews_note_length" CHECK ("brand_org_reviews"."note" is null or char_length("brand_org_reviews"."note") between 10 and 500);

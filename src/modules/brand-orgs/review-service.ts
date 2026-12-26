@@ -16,10 +16,14 @@ import { recordEvent } from "@/modules/analytics";
 import { callProvider, recordAuditEvent } from "@/modules/audit";
 import { platformLimit } from "@/modules/integrations/change-service";
 import { resolveProvider } from "@/modules/integrations/router";
+import { restrictedTextKinds } from "@/lib/restricted-text";
 
 import {
   domainMatchesWebsite,
   ORG_REASON_CODES,
+  registerNameMatches,
+  REVIEW_NOTE_MAX,
+  REVIEW_NOTE_MIN,
   type OrgReason,
   type OrgStatus,
   type ReviewAction,
@@ -47,6 +51,8 @@ async function log(
     targetId: string;
     action: ReviewAction;
     reason?: string | null;
+    /** Staff free text, already checked by `checkNote`. Never copied into audit metadata. */
+    note?: string | null;
     actorId: string;
   },
 ) {
@@ -56,6 +62,7 @@ async function log(
     targetId: input.targetId,
     action: input.action,
     reasonCode: input.reason ?? null,
+    note: input.note ?? null,
     actorId: input.actorId,
   });
   await recordAuditEvent(tx, {
@@ -64,8 +71,18 @@ async function log(
     eventType: `brand_org.${input.target}_${input.action}`,
     entityType: "brand_org",
     entityId: input.orgId,
-    metadata: input.reason ? { reason: input.reason } : {},
+    metadata: { ...(input.reason ? { reason: input.reason } : {}), ...(input.note ? { with_note: true } : {}) },
   });
+}
+
+/** A staff note: trimmed, 10–500 characters, no phone numbers, emails, tax IDs or bank details. */
+function checkNote(raw: string | null | undefined): string | null {
+  const note = raw?.trim() || null;
+  if (note === null) return null;
+  if (note.length < REVIEW_NOTE_MIN || note.length > REVIEW_NOTE_MAX)
+    throw deskError("invalid", "mismatch_note_required");
+  if (restrictedTextKinds(note).length) throw deskError("invalid", "note_restricted");
+  return note;
 }
 
 async function lockOrg(tx: DbExecutor, orgId: string) {
@@ -213,7 +230,7 @@ export async function getOrgForReview(db: DbExecutor, orgId: string) {
           status: o.lookupStatus,
           incorporatedOn: o.lookupIncorporatedOn,
           at: o.lookupAt,
-          nameMatches: (o.lookupLegalName ?? "").trim().toLowerCase() === o.legalName.trim().toLowerCase(),
+          nameMatches: registerNameMatches(o.legalName, o.lookupLegalName),
         }
       : null,
     domainMatchesWebsite: domainMatchesWebsite(o.emailDomain, o.website),
@@ -275,14 +292,21 @@ export async function runCompanyLookup(
 
 // ── Organisation decisions (four eyes) ──────────────────────────────────────
 
-export async function verifyOrg(db: Database, input: { staffId: string; orgId: string; now?: Date }) {
+export async function verifyOrg(
+  db: Database,
+  input: { staffId: string; orgId: string; note?: string | null; now?: Date },
+) {
   const now = input.now ?? new Date();
+  const note = checkNote(input.note);
   await db.transaction(async (tx) => {
     const o = await lockOrg(tx, input.orgId);
     if (o.status !== "pending" || o.verifiedBy) throw deskError("wrong_state", "not_awaiting_check");
     if (!o.lookupAt) throw deskError("invalid", "lookup_first");
+    // A register name that doesn't match needs the checker's explanation, which the approver then sees.
+    if (!registerNameMatches(o.legalName, o.lookupLegalName) && !note)
+      throw deskError("invalid", "mismatch_note_required");
     await tx.update(brandOrgs).set({ verifiedBy: input.staffId, verifiedAt: now }).where(eq(brandOrgs.id, o.id));
-    await log(tx, { orgId: o.id, target: "org", targetId: o.id, action: "verify", actorId: input.staffId });
+    await log(tx, { orgId: o.id, target: "org", targetId: o.id, action: "verify", note, actorId: input.staffId });
   });
 }
 

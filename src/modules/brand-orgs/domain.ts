@@ -71,6 +71,18 @@ export const ORG_REASONS = [
 export type OrgReason = (typeof ORG_REASONS)[number][0];
 export const ORG_REASON_CODES = ORG_REASONS.map(([c]) => c) as [OrgReason, ...OrgReason[]];
 
+/**
+ * Does the company register's name match the legal name the organisation gave? Case and spacing are ignored. When it
+ * doesn't, the checking admin must write a note before marking the organisation as checked (Aman, Dec 2026).
+ */
+export function registerNameMatches(legalName: string, registerName: string | null): boolean {
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  return registerName !== null && norm(registerName) === norm(legalName);
+}
+
+export const REVIEW_NOTE_MIN = 10;
+export const REVIEW_NOTE_MAX = 500;
+
 /** Brand terms members accept before unlocking. A wording change is a new version (members accept again). */
 export const BRAND_TERMS_VERSION = 1;
 export const BRAND_TERMS = [

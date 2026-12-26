@@ -116,7 +116,7 @@ secrets (environment only; the database holds env var names).
 | `public.brand_directory` | internal | reference | no | canonical brand names and industries (business data) | kept as reference data; merged, never deleted |
 | `public.brand_directory_merges` | internal | reference | no | four-eyes merges of duplicate brands | kept as an audit of reference data |
 | `public.brand_org_claims` | internal | brand network | no | brand directory claims and approved logos (opaque storage key), four-eyes review state | no personal data |
-| `public.brand_org_reviews` | internal | brand network | no | append-only staff decisions on organisations, claims and logos (reason codes) | no personal data |
+| `public.brand_org_reviews` | internal | brand network | no | append-only staff decisions on organisations, claims and logos (reason codes; a staff note when a register name doesn't match) | no personal data |
 | `public.creator_notices` | internal | creator professional | yes | neutral in-app notices (kind and a date), refreshed daily | erased on withdrawal: brand_work_records; purged replaced by the daily reminder job |
 | `public.data_erasure_requests` | internal | consent | yes | erasure scope, status, hold reasons, counts | proof of erasure |
 | `public.passport_reports` | internal | creator professional | no | 'report this page' tickets: passport id and a reason code | no personal data |

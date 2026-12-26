@@ -777,7 +777,8 @@ export const DATA_INVENTORY: readonly TableEntry[] = [
     domain: "brand_network",
     sensitivity: "internal",
     personal: false,
-    holds: "append-only staff decisions on organisations, claims and logos (reason codes)",
+    holds:
+      "append-only staff decisions on organisations, claims and logos (reason codes; a staff note when a register name doesn't match)",
   },
 ];
 

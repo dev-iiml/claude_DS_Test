@@ -7,6 +7,9 @@ export const DESK_MESSAGES = {
   not_awaiting_check: "This organisation isn't waiting for a first check.",
   lookup_first: "Run the company lookup first.",
   not_checked: "This organisation hasn't been checked yet.",
+  mismatch_note_required:
+    "The register name doesn't match the legal name given. Write a note (at least 10 characters) explaining why it's still the same organisation.",
+  note_restricted: "Leave phone numbers, email addresses, tax IDs and bank details out of the note.",
   reason_required: "Choose a reason.",
   quota_range: "Choose a number from 0 up to the /ops limit, or leave it empty to use the limit.",
   org_not_verified: "Verify the organisation first.",
