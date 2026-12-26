@@ -330,6 +330,13 @@
       "when": 1798315161841,
       "tag": "0046_brand_review_note",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798315769405,
+      "tag": "0047_brand_claim_transfers",
+      "breakpoints": true
     }
   ]
 }

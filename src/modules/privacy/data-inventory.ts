@@ -773,6 +773,15 @@ export const DATA_INVENTORY: readonly TableEntry[] = [
     holds: "brand directory claims and approved logos (opaque storage key), four-eyes review state",
   },
   {
+    table: "public.brand_claim_transfers",
+    domain: "brand_network",
+    sensitivity: "confidential",
+    personal: true,
+    holds:
+      "requests to move a brand to the claiming organisation: the brand-domain email confirmed with a code, status, proposer and approver",
+    retained: "kept with the organisation as the record of who moved a brand and why",
+  },
+  {
     table: "public.brand_org_reviews",
     domain: "brand_network",
     sensitivity: "internal",

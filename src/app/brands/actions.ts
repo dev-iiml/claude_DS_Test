@@ -9,6 +9,7 @@ import { getServerEnv } from "@/lib/env";
 import { fieldErrorsFromZod, formError, readText, type FormState } from "@/lib/forms";
 import { describeError, logger } from "@/lib/logger";
 import { requestClaim } from "@/modules/brand-orgs/claims-service";
+import { confirmTransferEmail, startTransfer } from "@/modules/brand-orgs/transfer-service";
 import { BrandOrgError } from "@/modules/brand-orgs/errors";
 import {
   acceptBrandTerms,
@@ -192,6 +193,62 @@ export async function requestClaimAction(form: FormData): Promise<void> {
     } catch (error) {
       if (!(error instanceof BrandOrgError)) logger.error("brand_app.claim_failed", describeError(error));
       notice = error instanceof BrandOrgError && error.code === "wrong_state" ? "claim_exists" : "claim_failed";
+    }
+  }
+  revalidatePath("/brands/organisation");
+  redirect(`/brands/organisation?notice=${notice}#claims`);
+}
+
+// ── Moving a brand another organisation holds ───────────────────────────────
+
+/** Sends a one-time code to an address at the brand's domain. The address isn't echoed back in the URL. */
+export async function startTransferAction(form: FormData): Promise<void> {
+  const user = await requireVerifiedBrandMember();
+  const claimId = idSchema.safeParse(readText(form, "claimId"));
+  const email = (readText(form, "email") ?? "").trim().toLowerCase();
+  let notice = "transfer_code_sent";
+  if (!claimId.success || !z.email().safeParse(email).success) notice = "transfer_email_invalid";
+  else if (!(await rateLimit("brand.transfer_code", user.userId)).ok) notice = "rate_limited";
+  else {
+    try {
+      await startTransfer(
+        { db: getDb(), notifications: (await getProviders()).notifications },
+        { userId: user.userId, claimId: claimId.data, email },
+      );
+    } catch (error) {
+      if (!(error instanceof BrandOrgError)) logger.error("brand_app.transfer_start_failed", describeError(error));
+      notice =
+        error instanceof BrandOrgError && error.code === "free_mail"
+          ? "transfer_free_mail"
+          : error instanceof BrandOrgError && error.code === "invalid"
+            ? "transfer_email_invalid"
+            : "transfer_failed";
+    }
+  }
+  revalidatePath("/brands/organisation");
+  redirect(`/brands/organisation?notice=${notice}#claims`);
+}
+
+export async function confirmTransferAction(form: FormData): Promise<void> {
+  const user = await requireVerifiedBrandMember();
+  const transferId = idSchema.safeParse(readText(form, "transferId"));
+  let notice = "transfer_confirmed";
+  if (!transferId.success) notice = "transfer_failed";
+  else {
+    try {
+      await confirmTransferEmail(getDb(), {
+        userId: user.userId,
+        transferId: transferId.data,
+        code: readText(form, "code") ?? "",
+      });
+    } catch (error) {
+      if (!(error instanceof BrandOrgError)) logger.error("brand_app.transfer_confirm_failed", describeError(error));
+      notice =
+        error instanceof BrandOrgError && error.code === "code_invalid"
+          ? "transfer_code_wrong"
+          : error instanceof BrandOrgError && error.code === "code_expired"
+            ? "transfer_code_expired"
+            : "transfer_failed";
     }
   }
   revalidatePath("/brands/organisation");

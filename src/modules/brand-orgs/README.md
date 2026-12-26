@@ -19,6 +19,12 @@ Passports the creator opened to verified brands (or with a code the creator scop
   reaches the page as a key from `desk-messages.ts` (`BrandOrgError.detail`) — the URL can only pick one of those
   fixed sentences. A claim on a brand another organisation already holds is flagged on the desk and can only be
   rejected (one approved claim per brand is also a unique index); a logo is approved only after its claim.
+- **Name mismatch note** (Dec 2026): checking an organisation whose company-register name differs from the legal
+  name it gave needs a 10–500 character staff note (no identifiers, `brand_org_reviews.note`); the approver sees it.
+- **Moving a held brand** (Dec 2026, `transfer-service.ts`, `brand_claim_transfers`): the claiming owner confirms an
+  email at the brand's official domain with a one-time code (free mail refused; never told who holds the brand); one
+  admin proposes the move, a different admin approves (DB CHECK too). The holder's claim becomes `transferred`, its
+  logo is removed and the object purged; the claimant's claim is approved (proposer = checker).
 - **Claims and logos**: a verified owner claims directory brands and uploads a PNG/JPEG logo (≤ 1 MB, magic bytes,
   scanned by `FileScanProvider`, stored via `DocumentStorageProvider` under `lg/<hex>`) after ticking "We own or are
   authorised to use this logo". Shown on passports only once approved (`logos.ts`). The directory page shows "Claimed
@@ -35,4 +41,4 @@ Passports the creator opened to verified brands (or with a code the creator scop
   organisation's signed-in members can redeem (the creator passes it on; it is never sent automatically).
 
 Tables: `brand_orgs` (restricted), `brand_org_members`, `brand_org_invites`, `brand_email_challenges`,
-`brand_org_claims`, `brand_org_reviews` (append-only); `brands.brand_org_id`.
+`brand_org_claims`, `brand_claim_transfers`, `brand_org_reviews` (append-only); `brands.brand_org_id`.

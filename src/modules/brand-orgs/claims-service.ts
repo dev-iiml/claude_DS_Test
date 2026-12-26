@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { and, desc, eq, ilike } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, ne } from "drizzle-orm";
 
 import type { Database } from "@/db/create-db";
 import { brandDirectory, brandOrgClaims } from "@/db/schema";
@@ -44,9 +44,10 @@ export async function searchDirectoryForClaim(db: DbExecutor, q: string) {
 }
 
 export async function listOrgClaims(db: DbExecutor, orgId: string) {
-  return db
+  const rows = await db
     .select({
       id: brandOrgClaims.id,
+      directoryId: brandOrgClaims.directoryId,
       brandName: brandDirectory.canonicalName,
       status: brandOrgClaims.status,
       logoStatus: brandOrgClaims.logoStatus,
@@ -56,6 +57,25 @@ export async function listOrgClaims(db: DbExecutor, orgId: string) {
     .innerJoin(brandDirectory, eq(brandDirectory.id, brandOrgClaims.directoryId))
     .where(eq(brandOrgClaims.orgId, orgId))
     .orderBy(desc(brandOrgClaims.createdAt));
+  // Open claims on brands another organisation holds can ask to move it (never says which organisation).
+  const open = rows.filter((r) => r.status === "pending" || r.status === "verified").map((r) => r.directoryId);
+  const held = open.length
+    ? await db
+        .select({ directoryId: brandOrgClaims.directoryId })
+        .from(brandOrgClaims)
+        .where(
+          and(
+            inArray(brandOrgClaims.directoryId, open),
+            eq(brandOrgClaims.status, "approved"),
+            ne(brandOrgClaims.orgId, orgId),
+          ),
+        )
+    : [];
+  const heldSet = new Set(held.map((h) => h.directoryId));
+  return rows.map(({ directoryId, ...r }) => ({
+    ...r,
+    heldElsewhere: (r.status === "pending" || r.status === "verified") && heldSet.has(directoryId),
+  }));
 }
 
 export async function requestClaim(db: Database, input: { userId: string; directoryId: string }) {

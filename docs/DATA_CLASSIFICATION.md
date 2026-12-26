@@ -76,6 +76,7 @@ secrets (environment only; the database holds env var names).
 | `ops.rate_limit_counters` | confidential | control plane | yes | keyed hash of IP/user/partner, window counts | purged after 48 hours (rate_limit_purge) |
 | `public.access_requests` | confidential | access | yes | requests, notes, points held, completion date | erased on withdrawal: access_requests |
 | `public.audit_events` | confidential | audit | yes | actor and entity ids, event type, small scalar metadata | append-only audit trail (period: counsel/RE) |
+| `public.brand_claim_transfers` | confidential | brand network | yes | requests to move a brand to the claiming organisation: the brand-domain email confirmed with a code, status, proposer and approver | kept with the organisation as the record of who moved a brand and why |
 | `public.brand_email_challenges` | confidential | brand network | yes | work-email one-time codes for brand sign-up (hash only) | purged after a day |
 | `public.brand_org_invites` | confidential | brand network | yes | member invitations: work email, hashed link token, expiry | purged 7 days after expiry |
 | `public.brand_org_members` | confidential | brand network | yes | organisation members: user, role, terms accepted | kept while the account exists (account closure: open item) |

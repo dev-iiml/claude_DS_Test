@@ -21,6 +21,7 @@ import {
   setOrgQuota,
   verifyOrg,
 } from "@/modules/brand-orgs/review-service";
+import { decideTransfer, proposeTransfer } from "@/modules/brand-orgs/transfer-service";
 import { requirePartnershipsAdmin } from "@/modules/identity";
 
 /**
@@ -131,5 +132,35 @@ export async function decideClaimAction(form: FormData) {
       return target === "logo" ? decideLogo(getDb(), input) : decideClaim(getDb(), input);
     },
     `${target}_${step ?? "done"}`,
+  );
+}
+
+export async function proposeTransferAction(form: FormData) {
+  const transferId = idSchema.safeParse(readText(form, "transferId"));
+  await run(
+    readText(form, "orgId"),
+    async (staffId) => {
+      if (!transferId.success) throw new BrandOrgError("not_found");
+      await proposeTransfer(getDb(), { staffId, transferId: transferId.data });
+    },
+    "transfer_proposed",
+  );
+}
+
+export async function decideTransferAction(form: FormData) {
+  const transferId = idSchema.safeParse(readText(form, "transferId"));
+  const approve = readText(form, "decision") === "approve";
+  await run(
+    readText(form, "orgId"),
+    async (staffId) => {
+      if (!transferId.success) throw new BrandOrgError("not_found");
+      await decideTransfer(getDb(), {
+        staffId,
+        transferId: transferId.data,
+        approve,
+        reason: approve ? null : (readText(form, "reason") ?? null),
+      });
+    },
+    approve ? "transfer_approved" : "transfer_declined",
   );
 }

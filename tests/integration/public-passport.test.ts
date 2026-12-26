@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   analyticsEvents,
   auditEvents,
+  brandClaimTransfers,
   brandDirectory,
   brandOrgClaims,
   brandOrgs,
@@ -23,7 +24,13 @@ import {
   orgQuotaUsed,
   orgUnlocksToday,
 } from "@/modules/brand-orgs/access-service";
-import { requestClaim } from "@/modules/brand-orgs/claims-service";
+import { listOrgClaims, requestClaim } from "@/modules/brand-orgs/claims-service";
+import {
+  confirmTransferEmail,
+  decideTransfer,
+  proposeTransfer,
+  startTransfer,
+} from "@/modules/brand-orgs/transfer-service";
 import { deskMessage } from "@/modules/brand-orgs/desk-messages";
 import { BrandOrgError } from "@/modules/brand-orgs/errors";
 import { completeBrandSignup, requestBrandEmailCode } from "@/modules/brand-orgs/signup-service";
@@ -657,6 +664,70 @@ describe("brand claims and logos", () => {
     // Rejecting stays possible, and then nothing is shown as held.
     await decideClaim(db, { staffId: second.staffB, claimId: c.id, step: "reject", reason: "other" });
     expect((await getOrgForReview(db, second.orgId))!.claims[0]!.heldBy).toBeNull();
+  });
+
+  it("moves a held brand only after an email at the brand's domain is confirmed and two admins agree", async () => {
+    const directoryId = await directoryBrand();
+    const holder = await verifiedOrg();
+    await requestClaim(db, { userId: holder.userId, directoryId });
+    const held = await claimOf(holder.orgId);
+    await decideClaim(db, { staffId: holder.staffA, claimId: held.id, step: "verify" });
+    await decideClaim(db, { staffId: holder.staffB, claimId: held.id, step: "approve" });
+    const logoKey = `lg/${"b".repeat(32)}`;
+    await db
+      .update(brandOrgClaims)
+      .set({
+        logoKey,
+        logoMime: "image/png",
+        logoProvider: "mock",
+        logoScan: "clean",
+        logoStatus: "pending",
+        logoLicenceAcceptedBy: holder.userId,
+        logoLicenceAcceptedAt: new Date(),
+      })
+      .where(eq(brandOrgClaims.id, held.id));
+
+    const claimant = await verifiedOrg();
+    await requestClaim(db, { userId: claimant.userId, directoryId });
+    const c = await claimOf(claimant.orgId);
+    const mine = await listOrgClaims(db, claimant.orgId);
+    expect(mine[0]).toMatchObject({ heldElsewhere: true });
+    expect(JSON.stringify(mine)).not.toContain("Lumen Test"); // never names the holder
+
+    await expect(
+      startTransfer({ db, notifications }, { userId: claimant.userId, claimId: c.id, email: "someone@gmail.com" }),
+    ).rejects.toMatchObject({ code: "free_mail" });
+    const { transferId, mockCode } = await startTransfer(
+      { db, notifications },
+      { userId: claimant.userId, claimId: c.id, email: "Brand.Lead@Claimable.example" },
+    );
+    expect(mockCode).toBe(MOCK_OTP_CODE);
+    await expect(
+      confirmTransferEmail(db, { userId: claimant.userId, transferId, code: "000000" }),
+    ).rejects.toMatchObject({ code: "code_invalid" });
+    // Not proposable before the email is confirmed.
+    await expect(proposeTransfer(db, { staffId: claimant.staffA, transferId })).rejects.toMatchObject({
+      detail: "transfer_email_first",
+    });
+    await confirmTransferEmail(db, { userId: claimant.userId, transferId, code: MOCK_OTP_CODE });
+
+    await proposeTransfer(db, { staffId: claimant.staffA, transferId });
+    await expect(decideTransfer(db, { staffId: claimant.staffA, transferId, approve: true })).rejects.toMatchObject({
+      code: "four_eyes",
+    });
+    await decideTransfer(db, { staffId: claimant.staffB, transferId, approve: true });
+
+    const [oldClaim] = await db.select().from(brandOrgClaims).where(eq(brandOrgClaims.id, held.id));
+    expect(oldClaim).toMatchObject({ status: "transferred", logoKey: null, logoStatus: null });
+    const [newClaim] = await db.select().from(brandOrgClaims).where(eq(brandOrgClaims.id, c.id));
+    expect(newClaim).toMatchObject({ status: "approved", verifiedBy: claimant.staffA, approvedBy: claimant.staffB });
+    const purges = (await db.select().from(jobs).where(eq(jobs.type, "public_passport_purge"))).filter(
+      (j) => j.payload.key === logoKey,
+    );
+    expect(purges).toHaveLength(1);
+    const [t] = await db.select().from(brandClaimTransfers).where(eq(brandClaimTransfers.id, transferId));
+    expect(t).toMatchObject({ status: "approved", email: "brand.lead@claimable.example" });
+    expect((await getOrgForReview(db, holder.orgId))!.reviews.map((r) => r.action)).toContain("transferred_away");
   });
 
   it("a logo is approved only after its claim, with a message the desk can name", async () => {

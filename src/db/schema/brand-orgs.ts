@@ -8,6 +8,7 @@ import {
   MEMBER_ROLES,
   MEMBER_STATUSES,
   ORG_STATUSES,
+  TRANSFER_STATUSES,
   ORG_TYPES,
   REVIEW_ACTIONS,
   REVIEW_TARGETS,
@@ -217,6 +218,55 @@ export const brandOrgClaims = pgTable(
       sql`(${t.approvedBy} is null or (${t.verifiedBy} is not null and ${t.approvedBy} <> ${t.verifiedBy}))
         and (${t.logoApprovedBy} is null or (${t.logoVerifiedBy} is not null and ${t.logoApprovedBy} <> ${t.logoVerifiedBy}))`,
     ),
+  ],
+).enableRLS();
+
+/**
+ * A request to move a brand another organisation holds to the claiming organisation (Dec 2026). The email is an
+ * address at the brand's official domain, proven with a one-time code; the move needs a proposer and a different
+ * approver. One open request per claim.
+ */
+export const brandClaimTransfers = pgTable(
+  "brand_claim_transfers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => brandOrgClaims.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => brandOrgs.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    challengeId: uuid("challenge_id").references(() => brandEmailChallenges.id, { onDelete: "set null" }),
+    status: text("status", { enum: TRANSFER_STATUSES }).notNull().default("email_pending"),
+    emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    proposedBy: uuid("proposed_by").references(() => users.id, { onDelete: "set null" }),
+    proposedAt: timestamp("proposed_at", { withTimezone: true }),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    reasonCode: text("reason_code"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("brand_claim_transfers_org_idx").on(t.orgId),
+    uniqueIndex("brand_claim_transfers_open_key")
+      .on(t.claimId)
+      .where(sql`${t.status} in ('email_pending', 'email_verified', 'proposed')`),
+    check("brand_claim_transfers_status_valid", sql`${t.status} in (${sqlInList(TRANSFER_STATUSES)})`),
+    check(
+      "brand_claim_transfers_email_format",
+      sql`char_length(${t.email}) <= 254 and ${t.email} ~ '^[^@[:space:]]+@[^@[:space:]]+$'`,
+    ),
+    check(
+      "brand_claim_transfers_shape",
+      sql`(${t.status} = 'email_pending' or ${t.emailVerifiedAt} is not null)
+        and (${t.status} not in ('proposed', 'approved') or ${t.proposedBy} is not null)
+        and (${t.status} not in ('approved', 'declined') or ${t.decidedBy} is not null)`,
+    ),
+    check("brand_claim_transfers_four_eyes", sql`${t.status} <> 'approved' or ${t.decidedBy} <> ${t.proposedBy}`),
+    check("brand_claim_transfers_reason_format", sql`${t.reasonCode} is null or ${t.reasonCode} ~ '^[a-z_]{2,40}$'`),
   ],
 ).enableRLS();
 

@@ -11,6 +11,7 @@ import { getDb } from "@/db";
 import { orgDailyQuota } from "@/modules/brand-orgs/access-service";
 import { IDENTIFIER_LABELS, ORG_REASONS, ORG_TYPE_LABELS } from "@/modules/brand-orgs/domain";
 import { deskMessage } from "@/modules/brand-orgs/desk-messages";
+import { transfersForDesk } from "@/modules/brand-orgs/transfer-service";
 import { getOrgForReview } from "@/modules/brand-orgs/review-service";
 import { requirePartnershipsAdmin } from "@/modules/identity";
 import { platformLimit } from "@/modules/integrations/change-service";
@@ -18,6 +19,8 @@ import { platformLimit } from "@/modules/integrations/change-service";
 import { PartnershipsShell } from "../../../_components/creator-shell";
 import {
   approveOrgAction,
+  decideTransferAction,
+  proposeTransferAction,
   decideClaimAction,
   decideOrgActionAction,
   linkBrandAction,
@@ -48,6 +51,9 @@ const NOTICE: Record<string, string> = {
   logo_verify: "Logo checked. A different admin approves.",
   logo_approve: "Logo approved. It now shows on Passports.",
   logo_reject: "Logo rejected.",
+  transfer_proposed: "Move proposed. A different admin approves.",
+  transfer_approved: "Brand moved to this organisation. The previous holder's claim and logo were removed.",
+  transfer_declined: "Move declined.",
 };
 
 const ERROR: Record<string, string> = {
@@ -89,7 +95,14 @@ export default async function BrandOrgPage({ params, searchParams }: PageProps<"
   if (!r) notFound();
   const q = await searchParams;
   const o = r.org;
-  const [limit, quota] = await Promise.all([platformLimit(db, "brand_unlock_daily_quota"), orgDailyQuota(db, o.id)]);
+  const [limit, quota, transfers] = await Promise.all([
+    platformLimit(db, "brand_unlock_daily_quota"),
+    orgDailyQuota(db, o.id),
+    transfersForDesk(
+      db,
+      r.claims.map((c) => c.id),
+    ),
+  ]);
   const notice = typeof q.notice === "string" ? NOTICE[q.notice] : undefined;
   const error =
     typeof q.notice === "string"
@@ -325,9 +338,16 @@ export default async function BrandOrgPage({ params, searchParams }: PageProps<"
                 {c.heldBy ? (
                   <Alert tone="warning">
                     {c.heldBy} already holds this brand. Only one organisation can, so this claim can only be rejected
-                    while theirs stands.
+                    while theirs stands — unless two admins move the brand after the organisation confirms an email at
+                    the brand&apos;s domain.
                   </Alert>
                 ) : null}
+                <TransferSteps
+                  orgId={o.id}
+                  holder={c.heldBy}
+                  staffId={staff.userId}
+                  transfer={transfers.find((t) => t.claimId === c.id)}
+                />
                 <ClaimSteps
                   orgId={o.id}
                   claimId={c.id}
@@ -482,6 +502,70 @@ function ClaimSteps({
           Reject {target}
         </Button>
       </form>
+    </div>
+  );
+}
+
+/** A request to move this brand here from the organisation that holds it: propose, then a different admin approves. */
+function TransferSteps({
+  orgId,
+  holder,
+  staffId,
+  transfer,
+}: {
+  orgId: string;
+  holder: string | null;
+  staffId: string;
+  transfer?: { id: string; email: string; status: string; proposedBy: string | null; reasonCode: string | null };
+}) {
+  if (!transfer) return null;
+  const { status } = transfer;
+  return (
+    <div className="flex flex-col gap-3 border-t border-line pt-3">
+      <p className="text-subhead">
+        <span className="font-medium">Request to move this brand here</span>
+        {holder ? ` from ${holder}` : ""} · {status.replaceAll("_", " ")}
+      </p>
+      <p className="text-footnote text-ink-muted">
+        {status === "email_pending"
+          ? `Waiting for the organisation to confirm ${transfer.email}.`
+          : `Confirmed with a one-time code: ${transfer.email}. Check that this is the brand's official domain.`}
+      </p>
+      {status === "email_verified" ? (
+        <form action={proposeTransferAction}>
+          <input type="hidden" name="orgId" value={orgId} />
+          <input type="hidden" name="transferId" value={transfer.id} />
+          <Button type="submit" variant="secondary">
+            Propose the move
+          </Button>
+        </form>
+      ) : null}
+      {status === "proposed" ? (
+        transfer.proposedBy === staffId ? (
+          <p className="text-subhead text-ink-muted">You proposed this. A different admin approves.</p>
+        ) : (
+          <form action={decideTransferAction}>
+            <input type="hidden" name="orgId" value={orgId} />
+            <input type="hidden" name="transferId" value={transfer.id} />
+            <input type="hidden" name="decision" value="approve" />
+            <Button type="submit">Approve — move the brand</Button>
+          </form>
+        )
+      ) : null}
+      {status === "email_pending" || status === "email_verified" || status === "proposed" ? (
+        <form action={decideTransferAction} className="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="orgId" value={orgId} />
+          <input type="hidden" name="transferId" value={transfer.id} />
+          <input type="hidden" name="decision" value="decline" />
+          <Reasons />
+          <Button type="submit" variant="destructive">
+            Decline the move
+          </Button>
+        </form>
+      ) : null}
+      {status === "declined" && transfer.reasonCode ? (
+        <p className="text-footnote text-ink-muted">Declined · {transfer.reasonCode.replaceAll("_", " ")}</p>
+      ) : null}
     </div>
   );
 }

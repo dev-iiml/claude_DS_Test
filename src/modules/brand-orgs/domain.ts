@@ -40,7 +40,8 @@ export const MEMBER_STATUSES = ["active", "removed"] as const;
 export type MemberStatus = (typeof MEMBER_STATUSES)[number];
 
 /** Brand directory claims and logos each need a verifier and a different approver. */
-export const CLAIM_STATUSES = ["pending", "verified", "approved", "rejected"] as const;
+/** `transferred`: an approved claim whose brand two admins moved to another organisation (Dec 2026). */
+export const CLAIM_STATUSES = ["pending", "verified", "approved", "rejected", "transferred"] as const;
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 
 export const REVIEW_TARGETS = ["org", "claim", "logo"] as const;
@@ -56,7 +57,20 @@ export const REVIEW_ACTIONS = [
   "approve_reinstate",
   "set_quota",
   "link_access_brand",
+  "propose_transfer",
+  "approve_transfer",
+  "decline_transfer",
+  "transferred_away",
 ] as const;
+
+/**
+ * Moving a brand that another organisation holds (Aman, Dec 2026): the claiming organisation proves control of an
+ * email address at the brand's official domain with a one-time code; then one admin proposes the move and a different
+ * admin approves it. The previous holder's claim becomes `transferred` and its logo is removed.
+ */
+export const TRANSFER_STATUSES = ["email_pending", "email_verified", "proposed", "approved", "declined"] as const;
+export type TransferStatus = (typeof TRANSFER_STATUSES)[number];
+export const OPEN_TRANSFER_STATUSES = ["email_pending", "email_verified", "proposed"] as const;
 export type ReviewAction = (typeof REVIEW_ACTIONS)[number];
 
 export const ORG_REASONS = [

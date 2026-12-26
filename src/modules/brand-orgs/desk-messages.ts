@@ -19,6 +19,8 @@ export const DESK_MESSAGES = {
   logo_not_scanned: "The logo hasn't passed scanning.",
   logo_not_checked: "Check the logo first.",
   claim_not_approved: "Approve the brand claim before its logo.",
+  transfer_email_first: "The organisation hasn't confirmed an email at the brand's domain yet.",
+  transfer_not_proposed: "This move hasn't been proposed yet.",
 } as const;
 
 export type DeskMessageKey = keyof typeof DESK_MESSAGES;

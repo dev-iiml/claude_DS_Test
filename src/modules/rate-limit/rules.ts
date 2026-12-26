@@ -169,6 +169,13 @@ export const RATE_LIMITS = {
     onLimit: "reject",
     description: "Discovery searches per brand member per day.",
   },
+  "brand.transfer_code": {
+    subject: "user",
+    limit: 10,
+    windowSeconds: DAY,
+    onLimit: "reject",
+    description: "Codes sent to a brand's domain to ask for a brand to be moved, per brand owner per day.",
+  },
   "brand.logo_upload": {
     subject: "user",
     limit: 20,

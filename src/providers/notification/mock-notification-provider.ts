@@ -18,7 +18,7 @@ export class MockNotificationProvider implements NotificationProvider {
     return { reference: `sms_${stableHash(`${input.to}:${input.purpose}`).toString(36)}` };
   }
 
-  async sendOtpEmail(input: { to: string; code: string; purpose: "brand_signup" }) {
+  async sendOtpEmail(input: { to: string; code: string; purpose: "brand_signup" | "brand_claim_transfer" }) {
     return { reference: `eml_${stableHash(`${input.to}:${input.purpose}`).toString(36)}` };
   }
 

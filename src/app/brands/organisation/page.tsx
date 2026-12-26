@@ -6,12 +6,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getDb } from "@/db";
 import { listOrgClaims, searchDirectoryForClaim } from "@/modules/brand-orgs/claims-service";
+import { listTransfersForOrg } from "@/modules/brand-orgs/transfer-service";
 import { IDENTIFIER_LABELS, ORG_TYPE_LABELS } from "@/modules/brand-orgs/domain";
 import { getOrgProfile, listInvites, listMembers } from "@/modules/brand-orgs/org-service";
 import { requireBrandMember } from "@/modules/identity";
 
 import { BrandShell } from "../../_components/creator-shell";
-import { removeMemberAction, requestClaimAction, revokeInviteAction } from "../actions";
+import {
+  confirmTransferAction,
+  removeMemberAction,
+  requestClaimAction,
+  revokeInviteAction,
+  startTransferAction,
+} from "../actions";
 import { InviteForm } from "../forms";
 
 export const metadata: Metadata = { title: "Organisation" };
@@ -28,7 +35,17 @@ const NOTICES: Record<string, { tone: "success" | "danger"; text: string }> = {
   logo_licence: { tone: "danger", text: "Confirm you own or are authorised to use this logo." },
   logo_failed: { tone: "danger", text: "We couldn't upload that logo." },
   logo_paused: { tone: "danger", text: "Uploads are paused right now. Please try again later." },
-  rate_limited: { tone: "danger", text: "You've uploaded several logos recently. Please try again later." },
+  rate_limited: { tone: "danger", text: "You've done this several times recently. Please try again later." },
+  transfer_code_sent: { tone: "success", text: "Code sent. Enter it below to confirm the address." },
+  transfer_confirmed: {
+    tone: "success",
+    text: "Address confirmed. CreatorCo reviews the request; two admins must agree before a brand is moved.",
+  },
+  transfer_email_invalid: { tone: "danger", text: "Enter an email address at the brand's own domain." },
+  transfer_free_mail: { tone: "danger", text: "Use an address at the brand's own domain, not a personal email." },
+  transfer_code_wrong: { tone: "danger", text: "That code isn't right." },
+  transfer_code_expired: { tone: "danger", text: "That code has expired or had too many tries. Send a new one." },
+  transfer_failed: { tone: "danger", text: "We couldn't do that. Reload the page and try again." },
 };
 
 const CLAIM_STATUS: Record<string, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
@@ -36,6 +53,7 @@ const CLAIM_STATUS: Record<string, { label: string; tone: "success" | "warning" 
   verified: { label: "Being checked", tone: "warning" },
   approved: { label: "Approved", tone: "success" },
   rejected: { label: "Not approved", tone: "danger" },
+  transferred: { label: "Moved to another organisation", tone: "neutral" },
 };
 
 const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
@@ -48,13 +66,15 @@ export default async function OrganisationPage({ searchParams }: PageProps<"/bra
   const owner = m.orgRole === "owner";
   const canClaim = owner && m.orgStatus === "verified";
   const term = typeof q.q === "string" ? q.q.slice(0, 60) : "";
-  const [org, members, invites, claims, matches] = await Promise.all([
+  const [org, members, invites, claims, matches, transfers] = await Promise.all([
     getOrgProfile(db, m.orgId),
     listMembers(db, m.orgId),
     owner ? listInvites(db, m.orgId) : Promise.resolve([]),
     listOrgClaims(db, m.orgId),
     canClaim && term ? searchDirectoryForClaim(db, term) : Promise.resolve([]),
+    listTransfersForOrg(db, m.orgId),
   ]);
+  const latestTransfer = (claimId: string) => transfers.find((t) => t.claimId === claimId);
   const notice = typeof q.notice === "string" ? NOTICES[q.notice] : undefined;
 
   return (
@@ -148,7 +168,10 @@ export default async function OrganisationPage({ searchParams }: PageProps<"/bra
                           : "being checked"}
                     </p>
                   ) : null}
-                  {canClaim && c.status !== "rejected" ? (
+                  {canClaim && c.heldElsewhere ? (
+                    <TransferRequest claimId={c.id} transfer={latestTransfer(c.id)} />
+                  ) : null}
+                  {canClaim && c.status !== "rejected" && c.status !== "transferred" && !c.heldElsewhere ? (
                     <form
                       action={`/brands/organisation/claims/${c.id}/logo`}
                       method="post"
@@ -223,5 +246,81 @@ export default async function OrganisationPage({ searchParams }: PageProps<"/bra
         </section>
       </div>
     </BrandShell>
+  );
+}
+
+/**
+ * A claim on a brand another organisation holds: prove that someone at the brand is involved by confirming an address
+ * at the brand's domain, then CreatorCo's admins decide (two of them). Never says which organisation holds it.
+ */
+function TransferRequest({
+  claimId,
+  transfer,
+}: {
+  claimId: string;
+  transfer?: { id: string; email: string; status: string };
+}) {
+  const status = transfer?.status;
+  if (status === "email_verified" || status === "proposed")
+    return (
+      <p className="text-footnote text-ink-muted">
+        Another organisation holds this brand. You confirmed {transfer!.email}; CreatorCo is reviewing the request to
+        move it to you.
+      </p>
+    );
+  return (
+    <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 ring-1 ring-line ring-inset">
+      <p className="text-subhead">
+        Another organisation holds this brand on CreatorCo. If it should be yours, confirm an email address at the
+        brand&apos;s official domain. Two CreatorCo admins then review the request.
+      </p>
+      {status === "declined" ? (
+        <p className="text-footnote text-ink-muted">
+          CreatorCo didn&apos;t move this brand last time. You can ask again.
+        </p>
+      ) : null}
+      {status === "email_pending" ? (
+        <form action={confirmTransferAction} className="flex flex-col gap-2">
+          <input type="hidden" name="transferId" value={transfer!.id} />
+          <label htmlFor={`code-${claimId}`} className="text-subhead font-medium">
+            Code sent to {transfer!.email}
+          </label>
+          <div className="flex gap-2">
+            <Input
+              id={`code-${claimId}`}
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              required
+            />
+            <Button type="submit" variant="secondary" className="h-touch">
+              Confirm
+            </Button>
+          </div>
+        </form>
+      ) : null}
+      <form action={startTransferAction} className="flex flex-col gap-2">
+        <input type="hidden" name="claimId" value={claimId} />
+        <label htmlFor={`transfer-email-${claimId}`} className="text-subhead font-medium">
+          {status === "email_pending" ? "Send a new code" : "Email at the brand's domain"}
+        </label>
+        <div className="flex gap-2">
+          <Input
+            id={`transfer-email-${claimId}`}
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="name@brand.com"
+            required
+            maxLength={254}
+          />
+          <Button type="submit" variant="secondary" className="h-touch">
+            Send code
+          </Button>
+        </div>
+      </form>
+    </div>
   );
 }
