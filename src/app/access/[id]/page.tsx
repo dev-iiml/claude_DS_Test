@@ -66,7 +66,7 @@ export default async function OpportunityPage({ params, searchParams }: PageProp
 
   return (
     <CreatorShell>
-      <BackLink href={o.request ? "/access/requests" : "/access"} label={o.request ? "My requests" : "Opportunities"} />
+      <BackLink href={o.request ? "/access/requests" : "/access"} label={o.request ? "My requests" : "Access"} />
       <PageTitle
         eyebrow={`${OPPORTUNITY_KIND_LABELS[o.kind]} · ${o.brand.name}${o.brand.isSample ? " (sample)" : ""}`}
         title={o.title}

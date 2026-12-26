@@ -183,9 +183,9 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
         </div>
       </div>
 
-      <section aria-labelledby="opportunities-heading" className="mt-10">
+      <section aria-labelledby="access-heading" className="mt-10">
         <div className="mb-3 flex items-end justify-between gap-3">
-          <SectionHeading id="opportunities-heading">Opportunities</SectionHeading>
+          <SectionHeading id="access-heading">Access</SectionHeading>
           <Link href="/access" className="flex min-h-touch items-center text-subhead text-gold">
             See all
           </Link>

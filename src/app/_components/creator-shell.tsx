@@ -7,7 +7,7 @@ import { SignOutForm } from "./sign-out-form";
 export const CREATOR_NAV: NavItem[] = [
   { href: "/dashboard", label: "Home", icon: "home" },
   { href: "/passport", label: "Passport", icon: "passport" },
-  { href: "/access", label: "Opportunities", icon: "access" },
+  { href: "/access", label: "Access", icon: "access" },
   { href: "/account", label: "Account", icon: "account" },
 ];
 

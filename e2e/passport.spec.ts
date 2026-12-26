@@ -163,7 +163,7 @@ test.describe("member layout on iPhone @mobile", () => {
     await signIn(page, "aarohi.menon@creators.creatorco.test");
     await expect(page).toHaveURL(/\/dashboard$/);
     const tabs = page.getByRole("navigation", { name: "Tabs" });
-    for (const name of ["Home", "Passport", "Opportunities", "Account"])
+    for (const name of ["Home", "Passport", "Access", "Account"])
       await expect(tabs.getByRole("link", { name })).toBeVisible();
     await tabs.getByRole("link", { name: "Passport" }).click();
     await expect(page).toHaveURL(/\/passport$/);

@@ -25,9 +25,9 @@ import { requireMember } from "../_lib/member";
 import { CreatorShell } from "../_components/creator-shell";
 import { SectionNav } from "../_components/section-nav";
 
-import { OPPORTUNITY_SECTIONS, availabilityBadge, costLabel, fullDate } from "./_lib/present";
+import { ACCESS_SECTIONS, availabilityBadge, costLabel, fullDate } from "./_lib/present";
 
-export const metadata: Metadata = { title: "Opportunities" };
+export const metadata: Metadata = { title: "Access" };
 
 export default async function AccessPage({ searchParams }: PageProps<"/access">) {
   const { user, passport } = await requireMember();
@@ -71,9 +71,9 @@ export default async function AccessPage({ searchParams }: PageProps<"/access">)
 
   return (
     <CreatorShell>
-      <SectionNav label="Opportunities sections" links={OPPORTUNITY_SECTIONS(pending)} current="/access" />
+      <SectionNav label="Access sections" links={ACCESS_SECTIONS(pending)} current="/access" />
       <PageHeader
-        title="Opportunities"
+        title="Access"
         description="Brand programmes, PR and experiences for working creators."
         action={<StatusBadge tone="brand">Preview</StatusBadge>}
       />

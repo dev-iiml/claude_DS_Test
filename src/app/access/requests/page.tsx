@@ -9,7 +9,7 @@ import { listRequestsForCreator } from "@/modules/access";
 import { requireMember } from "../../_lib/member";
 import { CreatorShell } from "../../_components/creator-shell";
 import { SectionNav } from "../../_components/section-nav";
-import { OPPORTUNITY_SECTIONS, dayMonth, fullDate, isActiveRequest, requestBadge } from "../_lib/present";
+import { ACCESS_SECTIONS, dayMonth, fullDate, isActiveRequest, requestBadge } from "../_lib/present";
 
 export const metadata: Metadata = { title: "My requests" };
 
@@ -39,7 +39,7 @@ export default async function MyRequestsPage() {
 
   return (
     <CreatorShell>
-      <SectionNav label="Opportunities sections" links={OPPORTUNITY_SECTIONS(pending)} current="/access/requests" />
+      <SectionNav label="Access sections" links={ACCESS_SECTIONS(pending)} current="/access/requests" />
       <PageHeader
         title="My requests"
         description="Requests you've made, and what happened to each. Points held for a request come back if it isn't approved."

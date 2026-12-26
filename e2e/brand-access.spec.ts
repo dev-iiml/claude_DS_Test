@@ -105,7 +105,7 @@ test.describe("Access preview and Creator Points (Stage 14)", () => {
 
     await page.goto("/access");
     await page
-      .getByRole("navigation", { name: "Opportunities sections" })
+      .getByRole("navigation", { name: "Access sections" })
       .getByRole("link", { name: /My requests/ })
       .click();
     await expect(page).toHaveURL(/\/access\/requests$/);
@@ -123,11 +123,11 @@ test.describe("Access preview and Creator Points (Stage 14)", () => {
 });
 
 test.describe("My requests", () => {
-  test("is a list with an empty state, reached from the Opportunities section links", async ({ page }) => {
+  test("is a list with an empty state, reached from the Access section links", async ({ page }) => {
     await signIn(page, "dev.malhotra@creators.creatorco.test");
     await expect(page).toHaveURL(/\/dashboard$/);
     await page.goto("/access");
-    const sections = page.getByRole("navigation", { name: "Opportunities sections" });
+    const sections = page.getByRole("navigation", { name: "Access sections" });
     await expect(sections.getByRole("link", { name: "Browse" })).toHaveAttribute("aria-current", "page");
     await sections.getByRole("link", { name: "My requests" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "My requests" })).toBeVisible();

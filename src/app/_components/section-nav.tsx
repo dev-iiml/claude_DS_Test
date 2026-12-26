@@ -11,7 +11,7 @@ export interface SectionLink {
 
 /**
  * Route navigation between the sections of one area (Passport: Overview · Work · Insights · Sharing;
- * Opportunities: Browse · My requests). Feature-local composition of design-system tokens — links with
+ * Access: Browse · My requests). Feature-local composition of design-system tokens — links with
  * aria-current, not tabs or radios, because each item is its own URL. Scrolls sideways on narrow screens;
  * every item keeps a 44px touch target.
  */

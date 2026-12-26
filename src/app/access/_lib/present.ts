@@ -55,7 +55,7 @@ export function requestBadge(r: Pick<CreatorRequestView, "status" | "completedAt
 export const isActiveRequest = (r: Pick<CreatorRequestView, "status" | "completedAt">) =>
   r.status === "requested" || (r.status === "approved" && !r.completedAt);
 
-export const OPPORTUNITY_SECTIONS = (pending: number) => [
+export const ACCESS_SECTIONS = (pending: number) => [
   { href: "/access", label: "Browse" },
   { href: "/access/requests", label: "My requests", count: pending || undefined },
 ];

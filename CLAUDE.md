@@ -34,9 +34,9 @@ brand portfolio features `pg-0.3.0` (18), the Verified Creator Passport — a pu
 public / unlocked / hidden tiers, access codes, verified brand organisations (`brand_member` role, `/brands`, four-eyes
 desk), passport bands `ppb-0.1.0` (19), plus API v1 for future native apps.
 
-iPhone-first, step 1 (after Stage 19): four tabs — Home, Passport, Opportunities (the visible label for `/access`; routes
-and "access code" consent wording unchanged), Account. Home is an action queue (`dashboard/_lib/queue.ts`: needs your
-attention → in progress → next step). Passport and Opportunities use route section links (`_components/section-nav.tsx`),
+iPhone-first, step 1 (after Stage 19): four tabs — Home, Passport, Access, Account (Aman kept "Access"; the visible rename to
+Opportunities was reverted). Home is an action queue (`dashboard/_lib/queue.ts`: needs your
+attention → in progress → next step). Passport and Access use route section links (`_components/section-nav.tsx`),
 My requests is its own list (`/access/requests`), and brand work is details → evidence → review and send
 (`/passport/brand-work/[id]/review`). Sharing draft/live and shorter onboarding are not built yet.
 
