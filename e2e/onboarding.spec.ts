@@ -74,7 +74,7 @@ test.describe("Cohort A0 creator journey", () => {
     const lookedUpGstin = await page.getByLabel("GSTIN").inputValue();
 
     // Same screen — the versioned Creator Profile consent, with its own tick box.
-    await expect(page.getByText("Version 1")).toBeVisible();
+    await expect(page.getByText("Version 2")).toBeVisible();
     await page.getByRole("button", { name: "Complete profile" }).click();
     await expect(page.getByText("Tick the box to give your consent.")).toBeVisible();
     await page.getByRole("checkbox", { name: /I agree to CreatorCo using my details/ }).check();
@@ -159,7 +159,7 @@ test.describe("Cohort A0 creator journey", () => {
         legal_form: "sole_proprietorship",
         profile_status: "completed",
         key: "creator_profile",
-        version: 1,
+        version: 2,
         consent_status: "granted",
       });
     } finally {

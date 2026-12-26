@@ -159,4 +159,18 @@ describe("Home queue", () => {
     });
     expect(withDetails.nextStep?.label).toBe("Add missing profile details");
   });
+
+  it("asks the creator to review a consent whose wording changed, first among attention items", () => {
+    const q = buildHomeQueue({
+      ...empty,
+      consentsToReview: [{ key: "creator_profile", label: "Creator Professional Profile", core: true }],
+    });
+    expect(q.attention[0]).toMatchObject({
+      key: "consent:creator_profile",
+      href: "/account/consents/creator_profile",
+      label: "Review the updated Creator Professional Profile consent",
+      badge: { label: "Needs review" },
+    });
+    expect(q.attention[0]!.detail).toContain("membership continues");
+  });
 });

@@ -17,7 +17,7 @@ import {
   providerRequests,
 } from "@/db/schema";
 import { CONSENT_KEYS, grantConsent, hasValidConsent } from "@/modules/consent";
-import { CONSENT_DEFINITION_SEEDS, currentDefinitionSeed } from "@/modules/consent/definitions";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import {
   completeOnboarding,
   saveAboutStep,
@@ -106,7 +106,7 @@ async function member(label = "fin") {
     travelInterest: false,
   });
   await completeOnboarding(db, userId, {
-    consentDefinitionId: CONSENT_DEFINITION_SEEDS.find((d) => d.key === CONSENT_KEYS.creatorProfile)!.id,
+    consentDefinitionId: currentDefinitionSeed(CONSENT_KEYS.creatorProfile)!.id,
   });
   return userId;
 }
@@ -211,7 +211,7 @@ describe("bureau check", () => {
     const receipt = await grantConsent(db, {
       userId,
       key: CONSENT_KEYS.identityPrefill,
-      consentDefinitionId: CONSENT_DEFINITION_SEEDS.find((d) => d.key === CONSENT_KEYS.identityPrefill)!.id,
+      consentDefinitionId: currentDefinitionSeed(CONSENT_KEYS.identityPrefill)!.id,
       source: "onboarding",
     });
     await db.insert(identityLookupResults).values({

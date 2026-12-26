@@ -7,7 +7,7 @@ import { FOLDED_LABEL, getAcquisition, getFunnel, getWeeklyCohorts } from "@/mod
 import { maintainAnalytics } from "@/modules/analytics/maintenance";
 import { analyticsDay } from "@/modules/analytics/recorder";
 import { CONSENT_KEYS } from "@/modules/consent";
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
+import { CONSENT_DEFINITION_SEEDS, currentDefinitionSeed } from "@/modules/consent/definitions";
 import {
   completeOnboarding,
   saveAboutStep,
@@ -27,7 +27,7 @@ import { authDepsFor, connectTestDb, testEmail } from "../support/db";
 
 const { db } = connectTestDb();
 const auth = authDepsFor(db);
-const def = (key: string) => CONSENT_DEFINITION_SEEDS.find((d) => d.key === key)!.id;
+const def = (key: string) => currentDefinitionSeed(key)!.id;
 
 async function member(handle: string) {
   const email = testEmail("analytics");

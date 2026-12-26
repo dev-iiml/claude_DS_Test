@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { accessRequests, brands, creatorPointsLedger, creatorProfiles, users } from "@/db/schema";
 import { createOpportunity, decideAccessRequest, requestAccess } from "@/modules/access";
 import { CONSENT_KEYS } from "@/modules/consent";
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import {
   completeOnboarding,
   saveAboutStep,
@@ -27,7 +27,7 @@ import { authDepsFor, connectTestDb, testEmail } from "../support/db";
  */
 const { db } = connectTestDb();
 const auth = authDepsFor(db);
-const def = (key: string) => CONSENT_DEFINITION_SEEDS.find((d) => d.key === key)!.id;
+const def = (key: string) => currentDefinitionSeed(key)!.id;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const DAY = 86_400_000;
 

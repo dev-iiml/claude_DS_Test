@@ -12,7 +12,7 @@ import {
   professionalGraphRuns,
 } from "@/db/schema";
 import { CONSENT_KEYS, grantConsent, hasValidConsent } from "@/modules/consent";
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import {
   completeOnboarding,
   saveAboutStep,
@@ -40,7 +40,7 @@ import { authDepsFor, connectTestDb, testEmail } from "../support/db";
 
 const { db } = connectTestDb();
 const auth = authDepsFor(db);
-const def = (key: string) => CONSENT_DEFINITION_SEEDS.find((d) => d.key === key)!.id;
+const def = (key: string) => currentDefinitionSeed(key)!.id;
 const social = () => ({ db, social: new MockSocialDataProvider() });
 
 async function member(handle: string) {
@@ -142,11 +142,11 @@ describe("consent centre read model", () => {
       ["passport_unlock", "never"],
     ]);
     const profile = centre[0]!;
-    expect(profile.current).toMatchObject({ version: 1 });
+    expect(profile.current).toMatchObject({ version: 2 });
     expect(profile.receipts).toHaveLength(1);
 
     const receipt = await getReceipt(db, { userId: m.userId, receiptId: profile.receipts[0]!.id });
-    expect(receipt).toMatchObject({ key: "creator_profile", version: 1, status: "granted", source: "onboarding" });
+    expect(receipt).toMatchObject({ key: "creator_profile", version: 2, status: "granted", source: "onboarding" });
     expect(receipt!.fingerprint).toMatch(/^[0-9a-f]{64}$/);
     const other = await member("someone.else.centre");
     expect(await getReceipt(db, { userId: other.userId, receiptId: profile.receipts[0]!.id })).toBeNull();

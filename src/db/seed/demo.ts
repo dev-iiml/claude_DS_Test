@@ -6,7 +6,8 @@ import { syncMilestonePoints } from "@/modules/rewards/ledger-service";
 import { brandWorkDemoIds, seedBrandWorkDemo } from "./brand-work-demo";
 import { seedPassportDemo } from "./passport-demo";
 import { gstinCheckCharacter } from "@/modules/creator-profile/gstin";
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
+import { CONSENT_KEYS } from "@/modules/consent/domain";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import { SELF_DECLARED_PROVIDER } from "@/modules/social-data/domain";
 import type { GstStatus, LegalForm, OnboardingStep } from "@/modules/creator-profile/domain";
 import type { UserRole } from "@/modules/identity/domain";
@@ -201,7 +202,7 @@ export const demoIds = {
 export async function seedDemoData(db: Database, password: string, opts: { staging?: boolean } = {}) {
   const staffToSeed = DEMO_STAFF.filter((s) => !(opts.staging && s.localOnly));
   const passwordHash = await hashPassword(password);
-  const consentDef = CONSENT_DEFINITION_SEEDS[0];
+  const consentDef = currentDefinitionSeed(CONSENT_KEYS.creatorProfile)!;
 
   return db.transaction(async (tx) => {
     let createdProfiles = 0;

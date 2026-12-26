@@ -28,7 +28,7 @@ import {
   updateOpportunity,
 } from "@/modules/access";
 import { CONSENT_KEYS, hasValidConsent } from "@/modules/consent";
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import {
   completeOnboarding,
   saveAboutStep,
@@ -48,7 +48,7 @@ import { authDepsFor, connectTestDb, testEmail } from "../support/db";
 
 const { db } = connectTestDb();
 const auth = authDepsFor(db);
-const def = (key: string) => CONSENT_DEFINITION_SEEDS.find((d) => d.key === key)!.id;
+const def = (key: string) => currentDefinitionSeed(key)!.id;
 const BRAND_CONSENT = def(CONSENT_KEYS.brandOpportunities);
 const DAY = 86_400_000;
 

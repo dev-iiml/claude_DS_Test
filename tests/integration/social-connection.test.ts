@@ -9,7 +9,7 @@ import {
   professionalGraphRuns,
   providerRequests,
 } from "@/db/schema";
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import { CONSENT_KEYS, hasValidConsent } from "@/modules/consent";
 import {
   completeOnboarding,
@@ -42,7 +42,7 @@ import { authDepsFor, connectTestDb, testEmail } from "../support/db";
 
 const { db } = connectTestDb();
 const auth = authDepsFor(db);
-const def = (key: string) => CONSENT_DEFINITION_SEEDS.find((d) => d.key === key)!.id;
+const def = (key: string) => currentDefinitionSeed(key)!.id;
 const PROFILE_CONSENT = def(CONSENT_KEYS.creatorProfile);
 const CONNECT_CONSENT = def(CONSENT_KEYS.socialAccountConnection);
 const ANALYTICS_CONSENT = def(CONSENT_KEYS.professionalAnalytics);

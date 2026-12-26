@@ -6,7 +6,7 @@ import type { Database } from "@/db/create-db";
 import { brands, creatorProfiles, users } from "@/db/schema";
 import { createOpportunity } from "@/modules/access";
 import { CONSENT_KEYS } from "@/modules/consent";
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import {
   completeOnboarding,
   saveAboutStep,
@@ -20,7 +20,7 @@ import type { UserRole } from "@/modules/identity/domain";
 
 import { authDepsFor, testEmail } from "./db";
 
-export const consentDef = (key: string) => CONSENT_DEFINITION_SEEDS.find((d) => d.key === key)!.id;
+export const consentDef = (key: string) => currentDefinitionSeed(key)!.id;
 
 /** A creator who finished onboarding. `interests: false` leaves the profile-details points milestone unearned. */
 export async function completedMember(db: Database, opts: { handle?: string; interests?: boolean } = {}) {

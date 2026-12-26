@@ -16,6 +16,7 @@ import { listOpportunitiesForCreator, listRequestsForCreator } from "@/modules/a
 import { listRecordsForCreator } from "@/modules/brand-work";
 import { OPPORTUNITY_KIND_LABELS } from "@/modules/access/presentation";
 import { getCreatorDashboard, hasAnsweredInterests } from "@/modules/creator-profile/queries";
+import { getConsentCentre } from "@/modules/privacy/consent-centre";
 import { getOpenApplication, listApplications } from "@/modules/financial-eligibility/application-service";
 import { getCreatorLenderView } from "@/modules/lending";
 import { getPointsSummary } from "@/modules/rewards/ledger-service";
@@ -43,16 +44,18 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
   const { user, passport } = await requireMember();
   const db = getDb();
   // Independent reads in one round; each is scoped to this creator.
-  const [view, openCheck, checks, work, requests, opportunities, points, answeredInterests] = await Promise.all([
-    getCreatorDashboard(db, user.userId),
-    getOpenApplication({ db }, user.userId),
-    listApplications(db, user.userId),
-    listRecordsForCreator(db, user.userId),
-    listRequestsForCreator(db, user.userId),
-    listOpportunitiesForCreator(db, { userId: user.userId, creatorId: passport.creatorId }),
-    getPointsSummary(db, passport.creatorId, 0),
-    hasAnsweredInterests(db, passport.creatorId),
-  ]);
+  const [view, openCheck, checks, work, requests, opportunities, points, answeredInterests, consents] =
+    await Promise.all([
+      getCreatorDashboard(db, user.userId),
+      getOpenApplication({ db }, user.userId),
+      listApplications(db, user.userId),
+      listRecordsForCreator(db, user.userId),
+      listRequestsForCreator(db, user.userId),
+      listOpportunitiesForCreator(db, { userId: user.userId, creatorId: passport.creatorId }),
+      getPointsSummary(db, passport.creatorId, 0),
+      hasAnsweredInterests(db, passport.creatorId),
+      getConsentCentre(db, user.userId),
+    ]);
   // The latest check shared with a partner lender — looked up even when a newer check is open, so starting a new
   // check never hides an offer or decision on an earlier one.
   const sentCheck = checks.find((a) => a.status === "submitted") ?? null;
@@ -102,6 +105,9 @@ export default async function HomePage({ searchParams }: PageProps<"/dashboard">
       interestsMissing: !answeredInterests,
     },
     goal: isHomeGoal(goal) ? goal : null,
+    consentsToReview: consents
+      .filter((c) => c.status === "needs_review")
+      .map((c) => ({ key: c.policy.key, label: c.policy.label, core: c.policy.core })),
   });
   const caughtUp = !queue.attention.length && !queue.inProgress.length && !queue.nextStep;
 

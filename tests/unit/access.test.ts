@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import { CONSENT_KEYS } from "@/modules/consent/domain";
 import { accessDecisionSchema, opportunityInputSchema, requestNoteSchema } from "@/modules/access/schemas";
 import { tierRequirementLabel } from "@/modules/access/presentation";
@@ -68,7 +68,7 @@ describe("Access schemas", () => {
 
 describe("Brand opportunities consent", () => {
   it("is its own purpose: versioned, says nothing reaches a brand in the preview, and erases requests", () => {
-    const seed = CONSENT_DEFINITION_SEEDS.find((d) => d.key === CONSENT_KEYS.brandOpportunities)!;
+    const seed = currentDefinitionSeed(CONSENT_KEYS.brandOpportunities)!;
     expect(seed).toMatchObject({ version: 1, title: "Brand opportunities" });
     expect(seed.body).toMatch(/nothing is sent to any brand/);
     expect(seed.body).toMatch(/never includes your financial information/);

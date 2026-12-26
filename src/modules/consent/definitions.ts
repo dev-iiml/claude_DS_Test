@@ -22,6 +22,21 @@ export const CONSENT_DEFINITION_SEEDS = [
     activeFrom: new Date("2026-09-01T00:00:00.000Z"),
   },
   {
+    // v2 (Dec 2026, Aman): professional interests are no longer asked during sign-up — they can be given later
+    // (Access asks the first time). Same purpose and scope as v1.
+    id: "00000000-0000-4000-8000-00000000c017",
+    key: CONSENT_KEYS.creatorProfile,
+    version: 2,
+    title: "Creator Profile",
+    purpose: "To create and maintain your CreatorCo Creator Professional Profile and show it to you inside CreatorCo.",
+    body: [
+      "CreatorCo will use the details you provide — your name, display name, location, languages, creator handle, category, platforms you use and business and GST status when you join, and the professional interests you choose to add later — to create and maintain your Creator Professional Profile. You can update these details at any time.",
+      "This consent covers your profile only. It does not cover connecting social accounts, professional analytics, brand matching, checking financial eligibility or sharing information with any financial partner. CreatorCo will ask for each of those separately.",
+      "You can withdraw this consent later. Withdrawing it will pause your Creator Professional Profile.",
+    ].join("\n\n"),
+    activeFrom: new Date("2026-12-26T00:00:00.000Z"),
+  },
+  {
     id: "00000000-0000-4000-8000-00000000c002",
     key: CONSENT_KEYS.identityPrefill,
     version: 1,

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "@/db/create-db";
 import { users } from "@/db/schema";
 import { CONSENT_KEYS } from "@/modules/consent";
-import { CONSENT_DEFINITION_SEEDS, currentDefinitionSeed } from "@/modules/consent/definitions";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import {
   completeOnboarding,
   saveAboutStep,
@@ -86,7 +86,7 @@ export function lendingFixtures(db: Database, opts: { panSeed?: number } = {}) {
       travelInterest: false,
     });
     await completeOnboarding(db, userId, {
-      consentDefinitionId: CONSENT_DEFINITION_SEEDS.find((d) => d.key === CONSENT_KEYS.creatorProfile)!.id,
+      consentDefinitionId: currentDefinitionSeed(CONSENT_KEYS.creatorProfile)!.id,
     });
     return userId;
   }

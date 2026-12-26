@@ -9,8 +9,8 @@ import {
   creatorProfiles,
   creatorSocialAccounts,
 } from "@/db/schema";
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
-import { ConsentError } from "@/modules/consent";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
+import { CONSENT_KEYS, ConsentError } from "@/modules/consent";
 import {
   OnboardingError,
   completeOnboarding,
@@ -27,7 +27,7 @@ import { authDepsFor, testEmail, connectTestDb } from "../support/db";
 
 const { db } = connectTestDb();
 const deps = authDepsFor(db);
-const CONSENT_V1 = CONSENT_DEFINITION_SEEDS[0].id;
+const CONSENT_V1 = currentDefinitionSeed(CONSENT_KEYS.creatorProfile)!.id; // the current Creator Profile version
 
 async function newCreator() {
   const r = await signUpCreator(deps, { email: testEmail(), password: "a long enough passphrase" });
@@ -114,7 +114,7 @@ describe("Cohort A0 onboarding", () => {
       .from(consentReceipts)
       .innerJoin(consentDefinitions, eq(consentDefinitions.id, consentReceipts.consentDefinitionId))
       .where(eq(consentReceipts.userId, userId));
-    expect(receipts).toEqual([{ status: "granted", version: 1, key: "creator_profile", source: "onboarding" }]);
+    expect(receipts).toEqual([{ status: "granted", version: 2, key: "creator_profile", source: "onboarding" }]);
   });
 
   it("exposes a dashboard read model with no restricted fields and no connected accounts", async () => {

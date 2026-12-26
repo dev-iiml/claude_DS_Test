@@ -1,4 +1,4 @@
-import { CONSENT_DEFINITION_SEEDS } from "@/modules/consent/definitions";
+import { currentDefinitionSeed } from "@/modules/consent/definitions";
 import { CONSENT_KEYS } from "@/modules/consent/domain";
 import { normaliseBrandName } from "@/modules/brand-work/rules";
 import { syncBrandWorkPoints } from "@/modules/brand-work/points";
@@ -43,7 +43,7 @@ export async function seedBrandWorkDemo(
   tx: Tx,
   input: { userId: string; creatorId: string; reviewerA: string; reviewerB: string },
 ) {
-  const def = CONSENT_DEFINITION_SEEDS.find((d) => d.key === CONSENT_KEYS.brandWorkRecords)!;
+  const def = currentDefinitionSeed(CONSENT_KEYS.brandWorkRecords)!;
   await tx
     .insert(consentReceipts)
     .values({

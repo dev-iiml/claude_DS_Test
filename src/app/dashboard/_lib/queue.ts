@@ -77,6 +77,8 @@ export interface QueueInput {
   };
   /** The goal picked at the end of sign-up, on the first visit only. */
   goal?: HomeGoal | null;
+  /** Consents whose text changed since the creator agreed (status `needs_review` in the consent centre). */
+  consentsToReview?: { key: string; label: string; core: boolean }[];
 }
 
 export interface HomeQueue {
@@ -150,6 +152,19 @@ export function buildHomeQueue(input: QueueInput): HomeQueue {
     else if (r.status === "approved" && !r.completedAt)
       inProgress.push({ ...base, detail: `${r.brandName} · approved`, badge: { label: "Approved", tone: "success" } });
   }
+
+  for (const c of input.consentsToReview ?? [])
+    attention.push({
+      key: `consent:${c.key}`,
+      href: `/account/consents/${c.key}`,
+      label: `Review the updated ${c.label} consent`,
+      detail: c.core
+        ? "The wording changed since you agreed. Your membership continues while you review it."
+        : "The wording changed since you agreed. CreatorCo pauses this use until you review it.",
+      badge: { label: "Needs review", tone: "warning" },
+      dueAt: null,
+      updatedAt: new Date(8.64e15), // no date of its own: sort ahead of record updates
+    });
 
   const shared = input.sharedCheck;
   if (shared) {

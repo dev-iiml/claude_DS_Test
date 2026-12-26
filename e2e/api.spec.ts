@@ -73,7 +73,7 @@ test.describe("API v1", () => {
     expect(passport.status()).toBe(409);
 
     const consent = await (await request.get("/api/v1/consents/creator_profile", { headers: bearer(token) })).json();
-    expect(consent).toMatchObject({ definition: { key: "creator_profile", version: 1 }, granted: false });
+    expect(consent).toMatchObject({ definition: { key: "creator_profile", version: 2 }, granted: false });
 
     expect((await request.post("/api/v1/auth/sign-out", { headers: bearer(token) })).status()).toBe(204);
     expect((await request.get("/api/v1/me", { headers: bearer(token) })).status()).toBe(401);
